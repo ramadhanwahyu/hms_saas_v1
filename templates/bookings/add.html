@@ -1,0 +1,149 @@
+{% extends 'base.html' %}
+{% block title %}Booking Baru - HMS SaaS{% endblock %}
+{% block page_title %}Buat Reservasi Baru{% endblock %}
+
+{% block content %}
+<div class="card">
+    {% if error %}
+        <div style="background-color: #fee2e2; color: #ef4444; padding: 12px; margin-bottom: 15px; border-radius: 6px;">{{ error }}</div>
+    {% endif %}
+
+    <form method="POST" action="{% url 'bookings:add_booking' %}">
+        {% csrf_token %}
+        
+        <h3 class="section-title" style="margin-top: 0;">Data Tamu & Waktu</h3>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Nama Pemesan</label>
+                <input type="text" name="first_name" class="form-control" value="{{ first_name|default:'' }}" required>
+            </div>
+            <div class="form-group">
+                <label>Nomor HP (WhatsApp)</label>
+                <input type="text" name="phone" class="form-control" value="{{ phone|default:'' }}" required>
+            </div>
+            <div class="form-group">
+                <label>Check-In</label>
+                <input type="date" name="check_in_date" class="form-control" value="{{ today }}" required>
+            </div>
+            <div class="form-group">
+                <label>Check-Out</label>
+                <input type="date" name="check_out_date" class="form-control" value="{{ check_out_date|default:'' }}" required>
+            </div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin: 30px 0 15px 0; border-bottom: 2px solid var(--border-color); padding-bottom: 10px;">
+            <h3 style="color: #0f172a; margin: 0;">Daftar Kamar & Tambahan</h3>
+            <button type="button" class="btn-primary" style="background-color: #10b981; padding: 8px 15px;" onclick="addRoomBlock()">+ Tambah Kamar Lain</button>
+        </div>
+
+        <div id="rooms-container">
+            <!-- Room Blocks akan ditambahkan di sini oleh JavaScript -->
+        </div>
+
+        <div style="margin-top: 30px; text-align: right; border-top: 2px solid var(--border-color); padding-top: 20px;">
+            <button type="submit" class="btn-primary" style="font-size: 1.1rem; padding: 15px 30px;">Simpan Semua Booking</button>
+        </div>
+    </form>
+</div>
+
+<!-- Template Dasar untuk 1 Blok Kamar (Disembunyikan) -->
+<template id="room-template">
+    <div class="room-block" style="background-color: #f8fafc; border: 1px solid #cbd5e1; padding: 20px; border-radius: 8px; margin-bottom: 20px; position: relative;">
+        <button type="button" onclick="removeRoomBlock(this)" style="position: absolute; top: 15px; right: 20px; background: none; border: none; color: #ef4444; font-weight: bold; cursor: pointer;">X Hapus Kamar Ini</button>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label>Pilih Kamar Fisik</label>
+                <select name="room_id[]" class="form-control room-select" onchange="updatePrice(this)" required>
+                    <option value="">-- Pilih Kamar --</option>
+                    {% for r in available_rooms %}
+                        <option value="{{ r.id }}" data-price="{{ r.category.base_price }}">Kamar {{ r.room_number }} - {{ r.category.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Harga Per Malam</label>
+                <input type="number" name="price_per_night[]" class="form-control room-price" required>
+            </div>
+            <div class="form-group">
+                <label>Nama Tamu (Boleh Kosong)</label>
+                <input type="text" name="guest_name[]" class="form-control" placeholder="Jika beda dgn pemesan">
+            </div>
+        </div>
+
+        <!-- Wadah untuk Tambahan (Addons) di dalam kamar ini -->
+        <div class="addons-container" style="margin-top: 15px; padding-top: 15px; border-top: 1px dashed #cbd5e1;">
+            <button type="button" class="btn-primary" style="background-color: #3b82f6; padding: 5px 10px; font-size: 0.8rem;" onclick="addAddonRow(this)">+ Tambah Additional (Ex. Bed, Breakfast)</button>
+            <div class="addons-list" style="margin-top: 10px;"></div>
+        </div>
+    </div>
+</template>
+
+<script>
+    let roomIndex = 0; // Penghitung indeks kamar (0, 1, 2, dst)
+
+    function addRoomBlock(preSelectedRoomId = null) {
+        const container = document.getElementById('rooms-container');
+        const template = document.getElementById('room-template').content.cloneNode(true);
+        
+        // Setup indeks untuk field addons agar terikat ke kamar yang benar
+        const addonsList = template.querySelector('.addons-list');
+        addonsList.setAttribute('data-room-index', roomIndex);
+        
+        const roomBlock = template.querySelector('.room-block');
+        container.appendChild(roomBlock);
+
+        // Jika ada pre-selected kamar (dari Dashboard)
+        if (preSelectedRoomId) {
+            const selectBoxes = document.querySelectorAll('.room-select');
+            const lastSelect = selectBoxes[selectBoxes.length - 1];
+            lastSelect.value = preSelectedRoomId;
+            updatePrice(lastSelect);
+        }
+
+        roomIndex++;
+    }
+
+    function removeRoomBlock(button) {
+        const blocks = document.querySelectorAll('.room-block');
+        if(blocks.length > 1) { // Sisakan minimal 1 kamar
+            button.closest('.room-block').remove();
+        } else {
+            alert('Minimal harus ada 1 kamar yang dipesan.');
+        }
+    }
+
+    function updatePrice(selectElement) {
+        const selectedOption = selectElement.options[selectElement.selectedIndex];
+        const price = selectedOption.getAttribute('data-price');
+        const priceInput = selectElement.closest('.form-row').querySelector('.room-price');
+        if (price) priceInput.value = parseFloat(price);
+    }
+
+    function addAddonRow(button) {
+        const addonsList = button.nextElementSibling;
+        const index = addonsList.getAttribute('data-room-index');
+        
+        const row = document.createElement('div');
+        row.style.display = 'flex';
+        row.style.gap = '10px';
+        row.style.marginBottom = '10px';
+        
+        row.innerHTML = `
+            <input type="text" name="addon_name_${index}[]" class="form-control" placeholder="Nama Tambahan (Cth: Extra Bed)" style="flex: 2;" required>
+            <input type="number" name="addon_price_${index}[]" class="form-control" placeholder="Harga/Malam" style="flex: 1;" required>
+            <input type="number" name="addon_qty_${index}[]" class="form-control" placeholder="Qty" value="1" style="flex: 1;" required>
+            <button type="button" onclick="this.parentElement.remove()" style="background:#ef4444; color:white; border:none; border-radius:4px; padding:0 15px; cursor:pointer;">X</button>
+        `;
+        addonsList.appendChild(row);
+    }
+
+    document.addEventListener("DOMContentLoaded", function() {
+        // Saat halaman dimuat, tambahkan 1 blok kamar kosong. 
+        // Prioritaskan ID kamar dari error form, lalu fallback ke ID kamar dari URL dashboard
+        const initialRoomId = "{% if selected_room_id %}{{ selected_room_id }}{% elif selected_room %}{{ selected_room.id }}{% endif %}";
+        
+        addRoomBlock(initialRoomId);
+    });
+</script>
+{% endblock %}

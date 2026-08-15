@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block title %}{{ action }} Kategori Kamar{% endblock %}
+{% block page_title %}{{ action }} Kategori Kamar{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 600px;">
+    {% if messages %}
+        {% for message in messages %}
+            <div style="background-color: #fee2e2; color: #ef4444; padding: 12px; margin-bottom: 15px; border-radius: 6px;">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <form method="POST">
+        {% csrf_token %}
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label>Nama Kategori</label>
+            <input type="text" name="name" class="form-control" value="{{ category.name|default:'' }}" required placeholder="Contoh: Deluxe, Suite, Standard">
+        </div>
+        
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label>Harga Dasar (Per Malam)</label>
+            <input type="number" name="base_price" class="form-control" value="{{ category.base_price|floatformat:0|default:'' }}" required placeholder="Contoh: 500000">
+            <small style="color: #64748b; margin-top: 5px;">Harga default yang akan muncul saat resepsionis membuat booking.</small>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label>Kapasitas Maksimal (Tamu)</label>
+            <input type="number" name="capacity" class="form-control" value="{{ category.capacity|default:2 }}" required min="1">
+        </div>
+
+        <div class="form-group" style="margin-bottom: 25px;">
+            <label>Deskripsi / Fasilitas (Opsional)</label>
+            <textarea name="description" class="form-control" rows="3" placeholder="Contoh: AC, TV, Air Panas, View Gunung">{{ category.description|default:'' }}</textarea>
+        </div>
+
+        <button type="submit" class="btn-primary">Simpan Kategori</button>
+        <a href="{% url 'rooms:category_list' %}" style="margin-left: 15px; color: #64748b; text-decoration: none;">Batal</a>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}Hapus Kategori{% endblock %}
+{% block page_title %}Konfirmasi Penghapusan{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 500px; margin: 0 auto; text-align: center;">
+    <h3 style="color: #ef4444; margin-bottom: 15px;">Peringatan!</h3>
+    <p>Apakah Anda yakin ingin menghapus kategori <b>{{ category.name }}</b>?</p>
+    
+    {% if category.rooms.count > 0 %}
+        <!-- Jika ada kamar, peringatkan bahwa tidak bisa dihapus -->
+        <div style="background-color: #fee2e2; color: #ef4444; padding: 15px; margin: 20px 0; border-radius: 6px; font-weight: bold;">
+            Terdapat {{ category.rooms.count }} kamar fisik yang menggunakan kategori ini. Anda HARUS memindahkan atau menghapus kamar fisik tersebut terlebih dahulu!
+        </div>
+        <a href="{% url 'rooms:category_list' %}" class="btn-primary" style="background-color: #64748b; text-decoration: none;">Kembali</a>
+    {% else %}
+        <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 20px;">Penghapusan ini bersifat permanen.</p>
+        <form method="POST">
+            {% csrf_token %}
+            <a href="{% url 'rooms:category_list' %}" class="btn-primary" style="background-color: #64748b; text-decoration: none; margin-right: 10px;">Batal</a>
+            <button type="submit" class="btn-primary" style="background-color: #ef4444;">Ya, Hapus Kategori</button>
+        </form>
+    {% endif %}
+</div>
+{% endblock %}

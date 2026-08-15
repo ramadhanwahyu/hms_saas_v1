@@ -1,0 +1,64 @@
+<!-- templates/base.html -->
+{% load static %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}HMS SaaS{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                Hotel SaaS
+            </div>
+            <ul class="sidebar-nav">
+                <!-- Kita akan ubah href-nya nanti setelah URL selesai -->
+                <li><a href="{% url 'dashboard' %}">Dashboard</a></li>
+                <li><a href="{% url 'bookings:booking_list' %}">Booking & Kalender</a></li>
+                <li><a href="{% url 'rooms:room_list' %}">Manajemen Kamar</a></li>
+                <li><a href="{% url 'bookings:monthly_report' %}">Laporan</a></li>
+            </ul>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <!-- Topbar -->
+            <header class="topbar">
+                <div class="topbar-left">
+                    <!-- Menampilkan nama User dan Hotel (jika ada data Employee) -->
+                    <span>
+                        Selamat datang, <b>{{ request.user.username }}</b> 
+                        {% if request.user.employee %}
+                            | {{ request.user.employee.hotel.name }}
+                        {% endif %}
+                    </span>
+                </div>
+                <div class="topbar-right" style="display: flex; align-items: center; gap: 15px;">
+                    <a href="/admin" style="text-decoration:none; color:var(--text-color);">Admin Panel</a>
+                    
+                    <!-- Form Logout -->
+                    <form method="post" action="{% url 'logout' %}" style="display:inline;">
+                        {% csrf_token %}
+                        <button type="submit" style="background:none; border:none; color:#ef4444; font-weight:bold; cursor:pointer;">Logout</button>
+                    </form>
+                </div>
+            </header>
+
+            <!-- Dynamic Content -->
+            <div class="content-wrapper">
+                <h1 class="page-title">{% block page_title %}Judul Halaman{% endblock %}</h1>
+                
+                {% block content %}
+                <!-- Konten unik tiap halaman akan masuk ke sini -->
+                {% endblock %}
+            </div>
+        </main>
+    </div>
+
+</body>
+</html>

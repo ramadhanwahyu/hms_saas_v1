@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Invoice - {{ booking.booking_reference }}</title>
+    <style>
+        /* Standar CSS yang dikenali VS Code dan didukung xhtml2pdf */
+        @page {
+            size: a4 portrait;
+            margin: 1.5cm;
+        }
+
+        body {
+            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            font-size: 13px;
+            color: #334155;
+            line-height: 1.4;
+        }
+
+        /* TIPOGRAFI PREMIUM */
+        h1, h2, h3, h4, h5, p { margin: 0; padding: 0; }
+        .text-right { text-align: right; }
+        .text-center { text-align: center; }
+        .text-uppercase { text-transform: uppercase; letter-spacing: 1px; }
+
+        /* HEADER & BRANDING */
+        .header-table {
+            width: 100%;
+            border-bottom: 3px solid #1e3a8a; /* Warna Aksen Navy Blue */
+            padding-bottom: 15px;
+            margin-bottom: 25px;
+        }
+        .hotel-name { font-size: 24px; color: #1e3a8a; font-weight: bold; letter-spacing: 1px; }
+        .hotel-contact { font-size: 11px; color: #64748b; margin-top: 5px; }
+        .invoice-title { font-size: 32px; font-weight: bold; color: #e2e8f0; letter-spacing: 3px; }
+        .invoice-ref { font-size: 14px; font-weight: bold; color: #0f172a; margin-top: 5px; }
+
+        /* BOX INFORMASI (Billed To & Reservation Info) */
+        .info-table { width: 100%; margin-bottom: 30px; }
+        .info-table td { vertical-align: top; width: 50%; }
+        .info-box {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            padding: 15px;
+            border-radius: 4px; /* xhtml2pdf mendukung border-radius dasar */
+        }
+        .info-label { font-size: 10px; color: #94a3b8; margin-bottom: 5px; }
+        .info-value { font-size: 14px; font-weight: bold; color: #1e293b; }
+        .info-sub { font-size: 12px; color: #475569; margin-top: 3px; }
+
+        /* TABEL ITEM TRANSAKSI */
+        .item-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+        .item-table th {
+            background-color: #1e3a8a;
+            color: #ffffff;
+            padding: 12px 10px;
+            font-size: 11px;
+            text-align: left;
+        }
+        .item-table th.right { text-align: right; }
+        .item-table td {
+            padding: 12px 10px;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 13px;
+        }
+
+        /* TABEL RINGKASAN TOTAL */
+        .summary-wrapper { width: 100%; }
+        .summary-table { width: 45%; margin-left: 55%; border-collapse: collapse; }
+        .summary-table td { padding: 10px; font-size: 14px; border-bottom: 1px solid #e2e8f0; }
+        .summary-label { color: #64748b; }
+        .summary-value { font-weight: bold; color: #0f172a; text-align: right; }
+        
+        .row-paid td { color: #10b981; } /* Warna Hijau untuk pembayaran */
+        .row-due td {
+            background-color: #1e3a8a;
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: bold;
+            border: none;
+        }
+
+        /* FOOTER / TERM OF SERVICE */
+        .footer {
+            margin-top: 50px;
+            padding-top: 15px;
+            border-top: 1px solid #cbd5e1;
+            text-align: center;
+            font-size: 11px;
+            color: #94a3b8;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 1. HEADER (Logo & Nomor Invoice) -->
+    <table class="header-table">
+        <tr>
+            <td style="vertical-align: top; width: 60%;">
+                <h1 class="hotel-name text-uppercase">{{ hotel.name }}</h1>
+                <p class="hotel-contact">
+                    {{ hotel.address }}<br>
+                    Telepon: {{ hotel.phone }} | Email: {{ hotel.email }}
+                </p>
+            </td>
+            <td class="text-right" style="vertical-align: top; width: 40%;">
+                <h1 class="invoice-title text-uppercase">Invoice</h1>
+                <p class="invoice-ref"># {{ booking.booking_reference }}</p>
+                <p style="font-size: 12px; color: #64748b; margin-top: 2px;">
+                    Diterbitkan: {{ tanggal_cetak|date:"d M Y" }}
+                </p>
+            </td>
+        </tr>
+    </table>
+
+    <!-- 2. INFORMASI TAGIHAN & RESERVASI -->
+    <table class="info-table">
+        <tr>
+            <td style="padding-right: 10px;">
+                <div class="info-box">
+                    <p class="info-label text-uppercase">Ditagihkan Kepada:</p>
+                    <p class="info-value">{{ booking.guest.first_name }} {{ booking.guest.last_name|default:'' }}</p>
+                    <p class="info-sub">No. HP / WA: {{ booking.guest.phone }}</p>
+                    {% if booking.guest.email %}
+                        <p class="info-sub">Email: {{ booking.guest.email }}</p>
+                    {% endif %}
+                </div>
+            </td>
+            <td style="padding-left: 10px;">
+                <div class="info-box">
+                    <p class="info-label text-uppercase">Detail Reservasi:</p>
+                    <p class="info-value">Check-in: <span style="font-weight: normal;">{{ booking.check_in_date|date:"d M Y" }}</span></p>
+                    <p class="info-value" style="margin-top: 3px;">Check-out: <span style="font-weight: normal;">{{ booking.check_out_date|date:"d M Y" }}</span></p>
+                    <p class="info-sub" style="margin-top: 8px;">
+                        <strong>Status:</strong> 
+                        {% if balance_due > 0 %}
+                            <span style="color: #ef4444;">MENUNGGU PEMBAYARAN</span>
+                        {% else %}
+                            <span style="color: #10b981;">LUNAS</span>
+                        {% endif %}
+                    </p>
+                </div>
+            </td>
+        </tr>
+    </table>
+
+    <!-- 3. TABEL ITEM (KAMAR) -->
+    <table class="item-table">
+        <thead>
+            <tr>
+                <th style="width: 40%;">Tipe Kamar & Deskripsi</th>
+                <th style="width: 20%;" class="text-right">Harga/Malam</th>
+                <th style="width: 20%;" class="text-center">Qty x Malam</th>
+                <th style="width: 20%;" class="right">Subtotal</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for e in enhanced_items %}
+            <tr style="background-color: #f8fafc;">
+                <td>
+                    <strong>{{ e.item.room_category.name }}</strong>
+                    <br><small>Kamar: {{ e.item.room.room_number|default:"Belum Ditetapkan" }}</small>
+                </td>
+                <td class="text-right">Rp {{ e.item.price_per_night|floatformat:0 }}</td>
+                <td class="text-center">1 x {{ duration }}</td>
+                <td class="text-right"><strong>Rp {{ e.subtotal|floatformat:0 }}</strong></td>
+            </tr>
+                {% for a in e.addons %}
+                <tr>
+                    <td style="padding-left: 20px; font-style: italic; color: #64748b; border-bottom: none;">
+                        ↳ Tambahan: {{ a.addon.name }}
+                    </td>
+                    <td class="text-right" style="color: #64748b; border-bottom: none;">Rp {{ a.addon.price|floatformat:0 }}</td>
+                    <td class="text-center" style="color: #64748b; border-bottom: none;">{{ a.addon.qty }} x {{ duration }}</td>
+                    <td class="text-right" style="color: #64748b; border-bottom: none;">Rp {{ a.subtotal|floatformat:0 }}</td>
+                </tr>
+                {% endfor %}
+                <tr><td colspan="4" style="border-bottom: 1px solid #e2e8f0; padding: 0;"></td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <!-- 4. RINGKASAN TAGIHAN (Rata Kanan) -->
+    <div class="summary-wrapper">
+        <table class="summary-table">
+            <tr>
+                <td class="summary-label">Total Tagihan</td>
+                <td class="summary-value">Rp {{ booking.total_amount|floatformat:0 }}</td>
+            </tr>
+            <tr class="row-paid">
+                <td class="summary-label" style="color: #10b981;">Telah Dibayar</td>
+                <td class="summary-value" style="color: #10b981;">- Rp {{ total_paid|floatformat:0 }}</td>
+            </tr>
+            <tr class="row-due">
+                <td style="border-radius: 4px 0 0 4px;">SISA TAGIHAN</td>
+                <td class="text-right" style="border-radius: 0 4px 4px 0;">Rp {{ balance_due|floatformat:0 }}</td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- 5. FOOTER & SYARAT KETENTUAN -->
+    <div class="footer">
+        <p style="font-weight: bold; color: #475569; margin-bottom: 5px;">Terima kasih telah memilih {{ hotel.name }}</p>
+        <p>Invoice ini dibuat secara otomatis oleh komputer dan sah tanpa tanda tangan fisik.</p>
+        <p style="margin-top: 10px; font-size: 9px; color: #cbd5e1;">Generated by HMS SaaS System | {{ tanggal_cetak|date:"Y-m-d H:i:s" }}</p>
+    </div>
+
+</body>
+</html>

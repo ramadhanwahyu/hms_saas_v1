@@ -1,0 +1,96 @@
+{% extends 'base.html' %}
+
+{% block title %}Daftar Booking - HMS SaaS{% endblock %}
+{% block page_title %}Daftar Reservasi{% endblock %}
+
+{% block content %}
+
+<!-- Notifikasi Hapus/Edit -->
+{% if messages %}
+    {% for message in messages %}
+        <div style="background-color: #d1fae5; color: #065f46; padding: 12px; margin-bottom: 15px; border-radius: 6px;">
+            {{ message }}
+        </div>
+    {% endfor %}
+{% endif %}
+
+<div class="card">
+    
+    <!-- TOOLBAR: Tombol Tambah, Filter, & Search -->
+    <div class="toolbar">
+        <div>
+            <a href="{% url 'bookings:add_booking' %}" class="btn-primary" style="text-decoration: none;">+ Tambah Booking Baru</a>
+            <a href="{% url 'bookings:booking_calendar' %}" class="btn-primary" style="background-color: #3b82f6; text-decoration: none; margin-left: 10px;">
+                Lihat Kalender Penuh
+            </a>
+        </div>
+        
+        <form method="GET" class="search-form">
+            <select name="status" class="form-control" style="padding: 8px;">
+                <option value="">-- Semua Status --</option>
+                {% for key, value in status_choices %}
+                    <option value="{{ key }}" {% if status_filter == key %}selected{% endif %}>{{ value }}</option>
+                {% endfor %}
+            </select>
+            
+            <input type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Cari Nama / Kode Ref..." style="padding: 8px; width: 250px;">
+            
+            <button type="submit" class="btn-primary" style="padding: 8px 15px;">Cari</button>
+        </form>
+    </div>
+
+    <!-- TABEL DATA -->
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Referensi</th>
+                <th>Nama Tamu</th>
+                <th>Check-in</th>
+                <th>Check-out</th>
+                <th>Status</th>
+                <th>Total</th>
+                <th style="text-align: center;">Aksi</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for b in page_obj %}
+            <tr>
+                <td><b>{{ b.booking_reference }}</b></td>
+                <td>{{ b.guest.first_name }} {{ b.guest.last_name|default:'' }}</td>
+                <td>{{ b.check_in_date|date:"d M Y" }}</td>
+                <td>{{ b.check_out_date|date:"d M Y" }}</td>
+                <td>
+                    <span class="badge {% if b.status == 'PENDING' %}badge-pending{% else %}badge-confirmed{% endif %}">
+                        {{ b.get_status_display }}
+                    </span>
+                </td>
+                <td>Rp {{ b.total_amount|floatformat:0 }}</td>
+                <td style="text-align: center; display: flex; gap: 5px; justify-content: center;">
+                    <a href="{% url 'bookings:detail_booking' b.id %}" class="btn-sm btn-info">Detail</a>
+                    <a href="{% url 'bookings:edit_booking' b.id %}" class="btn-sm btn-warning">Edit</a>
+                    <a href="{% url 'bookings:delete_booking' b.id %}" class="btn-sm btn-danger">Hapus</a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7" style="text-align:center; padding: 20px;">Tidak ada data booking ditemukan.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <!-- PAGINATION -->
+    <div class="pagination">
+        {% if page_obj.has_previous %}
+            <a href="?page=1&q={{ search_query }}&status={{ status_filter }}">&laquo; First</a>
+            <a href="?page={{ page_obj.previous_page_number }}&q={{ search_query }}&status={{ status_filter }}">Prev</a>
+        {% endif %}
+
+        <span style="color: #64748b;">Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}</span>
+
+        {% if page_obj.has_next %}
+            <a href="?page={{ page_obj.next_page_number }}&q={{ search_query }}&status={{ status_filter }}">Next</a>
+            <a href="?page={{ page_obj.paginator.num_pages }}&q={{ search_query }}&status={{ status_filter }}">Last &raquo;</a>
+        {% endif %}
+    </div>
+
+</div>
+{% endblock %}

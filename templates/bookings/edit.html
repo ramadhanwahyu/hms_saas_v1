@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}Edit Booking{% endblock %}
+{% block page_title %}Edit Jadwal Reservasi: {{ booking.booking_reference }}{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 600px;">
+    
+    {% if messages %}
+        {% for message in messages %}
+            {% if message.tags == 'error' %}
+                <div style="background-color: #fee2e2; color: #ef4444; padding: 12px; margin-bottom: 15px; border-radius: 6px;">{{ message }}</div>
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+
+    <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; padding: 15px; border-radius: 6px; margin-bottom: 20px;">
+        <h4 style="margin: 0 0 5px 0; color: #0f172a;">Informasi Sistem</h4>
+        <p style="margin: 0; font-size: 0.9rem; color: #475569;">
+            Total tagihan akan <b>dihitung ulang secara otomatis</b> berdasarkan perubahan jumlah malam (termasuk harga Extra Bed / Addons).
+        </p>
+    </div>
+
+    <form method="POST">
+        {% csrf_token %}
+        
+        <div style="display: flex; gap: 15px; margin-bottom: 15px;">
+            <div class="form-group" style="flex: 1;">
+                <label>Tanggal Check-in</label>
+                <!-- Logika: Jika sudah check-in, form ini dikunci (readonly) -->
+                {% if booking.status == 'PENDING' or booking.status == 'CONFIRMED' %}
+                    <input type="date" name="check_in_date" class="form-control" value="{{ booking.check_in_date|date:'Y-m-d' }}" required>
+                {% else %}
+                    <input type="date" name="check_in_date" class="form-control" value="{{ booking.check_in_date|date:'Y-m-d' }}" readonly style="background-color: #e2e8f0; cursor: not-allowed;" title="Tidak dapat diubah karena tamu sudah check-in">
+                    <small style="color: #ef4444; margin-top: 5px; display: block;">Terkunci. Tamu sudah Check-In.</small>
+                {% endif %}
+            </div>
+
+            <div class="form-group" style="flex: 1;">
+                <label>Tanggal Check-out</label>
+                <input type="date" name="check_out_date" class="form-control" value="{{ booking.check_out_date|date:'Y-m-d' }}" required>
+            </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 25px;">
+            <label>Catatan Tambahan (Opsional)</label>
+            <textarea name="notes" class="form-control" rows="4">{{ booking.notes|default:'' }}</textarea>
+        </div>
+        
+        <button type="submit" class="btn-primary">Simpan & Hitung Ulang Tagihan</button>
+        <a href="{% url 'bookings:detail_booking' booking.id %}" style="margin-left: 15px; color: #64748b; text-decoration: none;">Batal</a>
+    </form>
+</div>
+{% endblock %}

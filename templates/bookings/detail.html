@@ -1,0 +1,228 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Detail Booking - HMS SaaS{% endblock %}
+{% block page_title %}Detail Reservasi: {{ booking.booking_reference }}{% endblock %}
+
+{% block content %}
+
+<!-- TAMBAHKAN BLOK NOTIFIKASI INI -->
+{% if messages %}
+    <div style="margin-bottom: 20px;">
+        {% for message in messages %}
+            {% if message.tags == 'error' %}
+                <div style="background-color: #fee2e2; color: #ef4444; padding: 12px; margin-bottom: 10px; border-radius: 6px;">
+                    {{ message }}
+                </div>
+            {% else %}
+                <div style="background-color: #d1fae5; color: #065f46; padding: 12px; margin-bottom: 10px; border-radius: 6px;">
+                    {{ message }}
+                </div>
+            {% endif %}
+        {% endfor %}
+    </div>
+{% endif %}
+<!-- AKHIR BLOK NOTIFIKASI -->
+
+<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px;">
+    
+    <!-- KOLOM KIRI: INFO BOOKING & KAMAR -->
+    <div>
+        <div class="card" style="margin-bottom: 20px;">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 20px; border-bottom: 1px solid #e2e8f0; padding-bottom: 15px;">
+                <div>
+                    <h3 style="color: #0f172a; margin-bottom: 5px;">{{ booking.guest.first_name }} {{ booking.guest.last_name|default:'' }}</h3>
+                    <p style="color: #64748b; font-size: 0.9rem;">No. HP: {{ booking.guest.phone }} | Sumber: {{ booking.source }}</p>
+                </div>
+                <div style="text-align: right;">
+                    <!-- Badge Status -->
+                    <span class="badge {% if booking.status == 'PENDING' %}badge-pending{% else %}badge-confirmed{% endif %}" style="font-size: 1rem; padding: 8px 15px;">
+                        {{ booking.get_status_display }}
+                    </span>
+                    <!-- TOMBOL CHECK-IN / CHECK-OUT -->
+                    <div style="margin-top: 15px;">
+                        {% if booking.status == 'CONFIRMED' %}
+                            <a href="{% url 'bookings:action_check_in' booking.id %}" class="btn-primary" style="background-color: #3b82f6; text-decoration: none;">
+                                Klik untuk Check-In
+                            </a>
+                        {% elif booking.status == 'CHECKED_IN' %}
+                            <a href="{% url 'bookings:action_check_out' booking.id %}" class="btn-primary" style="background-color: #ef4444; text-decoration: none;">
+                                Klik untuk Check-Out
+                            </a>
+                        {% endif %}
+                    </div>
+                    <p style="margin-top: 10px; font-weight: bold;">Check-in: {{ booking.check_in_date|date:"d M Y" }}</p>
+                    <p style="font-weight: bold;">Check-out: {{ booking.check_out_date|date:"d M Y" }}</p>
+                </div>
+            </div>
+
+            <h4 style="margin-bottom: 10px;">Daftar Kamar</h4>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Deskripsi</th>
+                        <th>Harga/Malam</th>
+                        <th>Qty x Malam</th>
+                        <th>Subtotal</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for e in enhanced_items %}
+                    <tr style="background-color: #f8fafc;">
+                        <td><b>{{ e.item.room_category.name }}</b> 
+                            <br><small>No: {{ e.item.room.room_number|default:"-" }}</small>
+                            {% if e.item.guest_name %}<br><small>Tamu: {{ e.item.guest_name }}</small>{% endif %}
+                        </td>
+                        <td>Rp {{ e.item.price_per_night|floatformat:0 }}</td>
+                        <td>1 x {{ duration }}</td>
+                        <td><b>Rp {{ e.subtotal|floatformat:0 }}</b></td>
+                    </tr>
+                        {% for a in e.addons %}
+                        <tr>
+                            <td style="padding-left: 20px; color: #475569;">
+                                ↳ <i>Tambahan: {{ a.addon.name }}</i>
+                            </td>
+                            <td style="color: #475569;">Rp {{ a.addon.price|floatformat:0 }}</td>
+                            <td style="color: #475569;">{{ a.addon.qty }} x {{ duration }}</td>
+                            <td style="color: #475569;"><b>Rp {{ a.subtotal|floatformat:0 }}</b></td>
+                        </tr>
+                        {% endfor %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- RIWAYAT PEMBAYARAN -->
+        <div class="card">
+            <h4 style="margin-bottom: 10px;">Riwayat Pembayaran</h4>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Tanggal</th>
+                        <th>Jenis</th>
+                        <th>Metode</th>
+                        <th>Jumlah</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for pay in payments %}
+                    <tr>
+                        <td>{{ pay.payment_date|date:"d M Y H:i" }}</td>
+                        <td>{{ pay.get_payment_type_display }}</td>
+                        <td>{{ pay.get_payment_method_display }}</td>
+                        <td style="color: #10b981; font-weight: bold;">Rp {{ pay.amount|floatformat:0 }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" style="text-align: center; color: #94a3b8;">Belum ada pembayaran masuk.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- TOMBOL CETAK INVOICE -->
+        <div class="card" style="margin-top: 20px; display: flex; gap: 15px; background-color: #f8fafc;">
+            <a href="{% url 'bookings:invoice_thermal' booking.id %}" target="_blank" class="btn-primary" style="background-color: #334155; text-decoration: none; flex: 1; text-align: center;">
+                🖨️ Cetak Struk (Thermal)
+            </a>
+            <a href="{% url 'bookings:invoice_pdf' booking.id %}" target="_blank" class="btn-primary" style="background-color: #dc2626; text-decoration: none; flex: 1; text-align: center;">
+                📄 Download PDF (A4)
+            </a>
+        </div>
+    </div>
+
+    <!-- KOLOM KANAN: RINGKASAN & FORM PEMBAYARAN -->
+    <div>
+        <div class="card" style="background-color: #f8fafc;">
+            <h3 style="border-bottom: 2px solid var(--border-color); padding-bottom: 10px; margin-bottom: 15px;">Tagihan</h3>
+            
+            <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
+                <span style="color: #475569;">Total Tagihan:</span>
+                <span style="font-weight: bold; font-size: 1.1rem;">Rp {{ booking.total_amount|floatformat:0 }}</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
+                <span style="color: #475569;">Sudah Dibayar:</span>
+                <span style="font-weight: bold; color: #10b981;">Rp {{ total_paid|floatformat:0 }}</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; border-top: 1px solid #cbd5e1; padding-top: 10px; margin-top: 10px;">
+                <span style="color: #0f172a; font-weight: bold;">Sisa Tagihan:</span>
+                <span style="font-weight: bold; color: #ef4444; font-size: 1.2rem;">Rp {{ balance_due|floatformat:0 }}</span>
+            </div>
+        </div>
+
+        <!-- LOGIKA FORM PEMBAYARAN & REFUND -->
+        {% if balance_due > 0 %}
+            
+            <!-- FORM BAYAR (Kekurangan) -->
+            <div class="card" style="margin-top: 20px;">
+                <h4 style="margin-bottom: 15px; color: #2563eb;">Catat Pembayaran</h4>
+                <form method="POST" action="{% url 'bookings:add_payment' booking.id %}">
+                    {% csrf_token %}
+                    <div style="margin-bottom: 15px;">
+                        <label style="display:block; margin-bottom: 5px; font-size: 0.9rem;">Jumlah (Rp)</label>
+                        <input type="number" name="amount" class="form-control" style="width: 100%;" max="{{ balance_due }}" value="{{ balance_due|floatformat:0 }}" required>
+                    </div>
+                    <div style="margin-bottom: 15px;">
+                        <label style="display:block; margin-bottom: 5px; font-size: 0.9rem;">Jenis Pembayaran</label>
+                        <select name="payment_type" class="form-control" style="width: 100%;" required>
+                            <option value="FULL">Pelunasan</option>
+                            <option value="DP">DP / Cicilan</option>
+                        </select>
+                    </div>
+                    <div style="margin-bottom: 20px;">
+                        <label style="display:block; margin-bottom: 5px; font-size: 0.9rem;">Metode</label>
+                        <select name="payment_method" class="form-control" style="width: 100%;" required>
+                            <option value="CASH">Tunai (Cash)</option>
+                            <option value="TRANSFER">Transfer Bank</option>
+                            <option value="CC">Kartu Kredit/Debit</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn-primary" style="width: 100%;">Simpan Pembayaran</button>
+                </form>
+            </div>
+
+        {% elif balance_due < 0 %}
+            
+            <!-- FORM REFUND (Kelebihan Bayar) -->
+            <div class="card" style="margin-top: 20px; border: 2px solid #ef4444;">
+                <h4 style="margin-bottom: 15px; color: #ef4444;">Proses Pengembalian (Refund)</h4>
+                <p style="font-size: 0.85rem; color: #64748b; margin-bottom: 15px;">
+                    Tamu ini memiliki kelebihan bayar. Silakan kembalikan uang atau nyatakan hangus agar pembukuan kasir seimbang.
+                </p>
+                <form method="POST" action="{% url 'bookings:add_payment' booking.id %}">
+                    {% csrf_token %}
+                    <div style="margin-bottom: 15px;">
+                        <label style="display:block; margin-bottom: 5px; font-size: 0.9rem; font-weight:bold;">Jumlah yang harus direfund</label>
+                        <!-- Menggunakan abs_balance dari views agar tidak muncul minus di form -->
+                        <input type="number" name="amount" class="form-control" style="width: 100%; border-color:#ef4444;" max="{{ abs_balance }}" value="{{ abs_balance|floatformat:0 }}" required>
+                    </div>
+                    
+                    <!-- Sembunyikan Payment Type, paksa menjadi REFUND -->
+                    <input type="hidden" name="payment_type" value="REFUND">
+
+                    <div style="margin-bottom: 20px;">
+                        <label style="display:block; margin-bottom: 5px; font-size: 0.9rem;">Metode Refund</label>
+                        <select name="payment_method" class="form-control" style="width: 100%;" required>
+                            <option value="CASH">Kembalikan Tunai</option>
+                            <option value="TRANSFER">Transfer Balik ke Rek Tamu</option>
+                            <option value="FORFEIT">Uang Hangus / Penalti Pembatalan</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn-primary" style="background-color: #ef4444; width: 100%;">Selesaikan Refund</button>
+                </form>
+            </div>
+
+        {% else %}
+            
+            <!-- JIKA SUDAH LUNAS PAS (balance_due == 0) -->
+            <div class="card" style="margin-top: 20px; background-color: #d1fae5; border-color: #34d399; text-align: center;">
+                <h3 style="color: #059669;">LUNAS</h3>
+                <p style="font-size: 0.9rem; color: #065f46; margin-top: 5px;">Tagihan dan pembayaran seimbang.</p>
+            </div>
+            
+        {% endif %}
+        
+    </div>
+</div>
+{% endblock %}
