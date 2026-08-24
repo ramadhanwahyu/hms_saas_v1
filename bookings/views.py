@@ -2,20 +2,24 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 from datetime import datetime, date, timedelta
+from decimal import Decimal, InvalidOperation
 import uuid
+from django.db import transaction
 from django.db.models import Sum # Tambahkan import ini untuk menghitung total
 from rooms.models import Room
-from .models import Guest, Booking, BookingItem, Payment
+from .models import Guest, Booking, BookingItem, Payment, BookingAddon
 from rooms.models import RoomCategory 
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.contrib import messages
 from django.template.loader import render_to_string, get_template
 from django.http import HttpResponse
+from django.views.decorators.http import require_POST
 from django.db.models import Sum
 from xhtml2pdf import pisa
 import calendar
 import openpyxl
+from dashboard.decorators import manager_required
 
 @login_required
 def booking_list(request):
@@ -152,117 +156,155 @@ def edit_booking(request, pk):
 def add_booking(request):
     hotel = request.user.employee.hotel
     room_id = request.GET.get('room_id')
-    selected_room = Room.objects.filter(id=room_id, hotel=hotel).first() if room_id else None
-    error_message = None
+    selected_room = Room.objects.filter(
+        id=room_id, hotel=hotel, operational_status='READY'
+    ).first() if room_id else None
+
+    def render_form(error=None, **values):
+        """Render the booking form without trusting data submitted by the client."""
+        return render(request, 'bookings/add.html', {
+            'error': error,
+            'available_rooms': Room.objects.filter(hotel=hotel, operational_status='READY'),
+            'today': values.get('check_in_date', timezone.localdate().strftime('%Y-%m-%d')),
+            'check_out_date': values.get('check_out_date', ''),
+            'first_name': values.get('first_name', ''),
+            'phone': values.get('phone', ''),
+            'selected_room_id': values.get('selected_room_id'),
+            'selected_room': selected_room,
+        })
+
+    def parse_money(value):
+        amount = Decimal(value)
+        # Match DecimalField(max_digits=12, decimal_places=2) before any write occurs.
+        if not amount.is_finite() or amount.as_tuple().exponent < -2 or amount.adjusted() > 9:
+            raise ValueError
+        return amount
 
     if request.method == 'POST':
-        first_name = request.POST.get('first_name')
-        phone = request.POST.get('phone')
-        check_in = request.POST.get('check_in_date')
-        check_out = request.POST.get('check_out_date')
-        
-        # Tangkap data array kamar
+        first_name = request.POST.get('first_name', '').strip()
+        phone = request.POST.get('phone', '').strip()
+        check_in = request.POST.get('check_in_date', '')
+        check_out = request.POST.get('check_out_date', '')
         room_ids = request.POST.getlist('room_id[]')
         prices = request.POST.getlist('price_per_night[]')
         guest_names = request.POST.getlist('guest_name[]')
+        selected_room_id = next((int(rid) for rid in room_ids if rid.isdigit()), None)
+        form_values = {
+            'first_name': first_name, 'phone': phone,
+            'check_in_date': check_in, 'check_out_date': check_out,
+            'selected_room_id': selected_room_id,
+        }
 
-        cin_date = datetime.strptime(check_in, '%Y-%m-%d').date()
-        cout_date = datetime.strptime(check_out, '%Y-%m-%d').date()
-        duration = (cout_date - cin_date).days
-        if duration < 1: duration = 1
+        try:
+            cin_date = datetime.strptime(check_in, '%Y-%m-%d').date()
+            cout_date = datetime.strptime(check_out, '%Y-%m-%d').date()
+        except (TypeError, ValueError):
+            return render_form('GAGAL: Format tanggal check-in atau check-out tidak valid.', **form_values)
+        if cout_date <= cin_date:
+            return render_form('GAGAL: Tanggal check-out harus setelah check-in.', **form_values)
+        if not first_name or not phone:
+            return render_form('GAGAL: Nama pemesan dan nomor HP wajib diisi.', **form_values)
+        if not room_ids or len(room_ids) != len(prices) or len(room_ids) != len(guest_names):
+            return render_form('GAGAL: Data kamar yang dikirim tidak lengkap.', **form_values)
 
-        # ==========================================
-        # VALIDASI PENCEGAHAN DOUBLE BOOKING MULTI-KAMAR
-        # ==========================================
-        overlapping_rooms = []
-        for rid in room_ids:
-            if not rid: continue
-            overlap = BookingItem.objects.filter(
-                room_id=rid,
+        try:
+            parsed_room_ids = [int(rid) for rid in room_ids]
+        except (TypeError, ValueError):
+            return render_form('GAGAL: Kamar yang dipilih tidak valid.', **form_values)
+        if len(set(parsed_room_ids)) != len(parsed_room_ids):
+            return render_form('GAGAL: Kamar yang sama tidak boleh dipilih lebih dari sekali.', **form_values)
+
+        rooms = list(Room.objects.filter(id__in=parsed_room_ids, hotel=hotel).select_related('category'))
+        rooms_by_id = {room.id: room for room in rooms}
+        if len(rooms_by_id) != len(parsed_room_ids):
+            return render_form('GAGAL: Salah satu kamar tidak ditemukan pada hotel Anda.', **form_values)
+        unavailable_rooms = [room.room_number for room in rooms if room.operational_status != 'READY']
+        if unavailable_rooms:
+            return render_form(f"GAGAL: Kamar {', '.join(unavailable_rooms)} tidak berstatus siap huni.", **form_values)
+
+        booking_lines = []
+        try:
+            for index, parsed_room_id in enumerate(parsed_room_ids):
+                price = parse_money(prices[index])
+                if price <= 0:
+                    raise ValueError
+                addon_names = request.POST.getlist(f'addon_name_{index}[]')
+                addon_prices = request.POST.getlist(f'addon_price_{index}[]')
+                addon_qtys = request.POST.getlist(f'addon_qty_{index}[]')
+                if not (len(addon_names) == len(addon_prices) == len(addon_qtys)):
+                    raise ValueError
+                addons = []
+                for addon_index, addon_name in enumerate(addon_names):
+                    addon_name = addon_name.strip()
+                    if not addon_name:
+                        continue
+                    addon_price = parse_money(addon_prices[addon_index])
+                    addon_qty = int(addon_qtys[addon_index])
+                    if addon_price < 0 or addon_qty < 1:
+                        raise ValueError
+                    addons.append((addon_name, addon_price, addon_qty))
+                booking_lines.append((rooms_by_id[parsed_room_id], price, guest_names[index].strip(), addons))
+        except (InvalidOperation, TypeError, ValueError):
+            return render_form('GAGAL: Harga kamar atau data tambahan tidak valid.', **form_values)
+
+        duration_days = (cout_date - cin_date).days
+        overlap_room_ids = set(BookingItem.objects.filter(
+            room_id__in=parsed_room_ids,
+            booking__check_in_date__lt=cout_date,
+            booking__check_out_date__gt=cin_date,
+        ).exclude(booking__status__in=['CANCELED', 'CHECKED_OUT']).values_list('room_id', flat=True))
+        if overlap_room_ids:
+            overlapping_rooms = [rooms_by_id[item_id].room_number for item_id in parsed_room_ids if item_id in overlap_room_ids]
+            return render_form(f"GAGAL: Kamar nomor {', '.join(overlapping_rooms)} sudah dibooking pada tanggal tersebut!", **form_values)
+
+        # All writes are atomic, so a failed request cannot leave a partial booking behind.
+        with transaction.atomic():
+            locked_rooms = Room.objects.select_for_update().filter(
+                id__in=parsed_room_ids, hotel=hotel, operational_status='READY'
+            )
+            if locked_rooms.count() != len(parsed_room_ids):
+                return render_form('GAGAL: Status salah satu kamar berubah. Silakan pilih ulang kamar.', **form_values)
+            if BookingItem.objects.filter(
+                room_id__in=parsed_room_ids,
                 booking__check_in_date__lt=cout_date,
                 booking__check_out_date__gt=cin_date,
-            ).exclude(booking__status__in=['CANCELED', 'CHECKED_OUT'])
-            
-            if overlap.exists():
-                r = Room.objects.get(id=rid)
-                overlapping_rooms.append(r.room_number)
+            ).exclude(booking__status__in=['CANCELED', 'CHECKED_OUT']).exists():
+                return render_form('GAGAL: Salah satu kamar baru saja dibooking oleh pengguna lain.', **form_values)
 
-        if overlapping_rooms:
-            error_message = f"GAGAL: Kamar nomor {', '.join(overlapping_rooms)} sudah dibooking pada tanggal tersebut!"
-            available_rooms = Room.objects.filter(hotel=hotel, operational_status='READY')
-            
-            # KEMBALIKAN DATA YANG SUDAH DIISI KE TEMPLATE
-            context = {
-                'error': error_message, 
-                'available_rooms': available_rooms, 
-                'today': check_in, # Check-in dikembalikan via variabel today
-                'first_name': first_name,
-                'phone': phone,
-                'check_out_date': check_out,
-                # Kembalikan id kamar pertama yang dipilih (jika ada)
-                'selected_room_id': int(room_ids[0]) if room_ids and room_ids[0].isdigit() else None,
-            }
-            return render(request, 'bookings/add.html', context)
-        # ==========================================
-
-        # Jika aman, buat tamu dan master booking
-        guest, _ = Guest.objects.get_or_create(phone=phone, hotel=hotel, defaults={'first_name': first_name})
-        ref = f"BKG{timezone.now().strftime('%Y%m%d')}{str(uuid.uuid4())[:4].upper()}"
-        
-        booking = Booking.objects.create(
-            hotel=hotel, guest=guest, booking_reference=ref,
-            check_in_date=cin_date, check_out_date=cout_date,
-            status='PENDING', total_amount=0, source='Walk-in'
-        )
-
-        grand_total = 0
-
-        # Looping setiap kamar yang diinput
-        for i, rid in enumerate(room_ids):
-            if not rid: continue
-            room = get_object_or_404(Room, id=rid, hotel=hotel)
-            price = float(prices[i])
-            g_name = guest_names[i]
-
-            # 1. Hitung dan simpan Kamar
-            room_total = price * duration
-            grand_total += room_total
-
-            b_item = BookingItem.objects.create(
-                booking=booking, room_category=room.category, 
-                room=room, price_per_night=price, guest_name=g_name
+            guest, _ = Guest.objects.get_or_create(phone=phone, hotel=hotel, defaults={'first_name': first_name})
+            booking = Booking.objects.create(
+                hotel=hotel, guest=guest,
+                booking_reference=f"BKG{timezone.now().strftime('%Y%m%d')}{str(uuid.uuid4())[:8].upper()}",
+                check_in_date=cin_date, check_out_date=cout_date,
+                status='PENDING', total_amount=Decimal('0'), source='Walk-in',
             )
-
-            # 2. Tangkap dan proses Additional (Addons) khusus untuk indeks kamar ke-i
-            addon_names = request.POST.getlist(f'addon_name_{i}[]')
-            addon_prices = request.POST.getlist(f'addon_price_{i}[]')
-            addon_qtys = request.POST.getlist(f'addon_qty_{i}[]')
-
-            from .models import BookingAddon # Pastikan model ini di-import
-            for j, a_name in enumerate(addon_names):
-                if a_name.strip():
-                    a_price = float(addon_prices[j] or 0)
-                    a_qty = int(addon_qtys[j] or 1)
-                    
+            grand_total = Decimal('0')
+            for room, price, guest_name, addons in booking_lines:
+                booking_item = BookingItem.objects.create(
+                    booking=booking, room_category=room.category, room=room,
+                    price_per_night=price, guest_name=guest_name,
+                )
+                grand_total += price * duration_days
+                for addon_name, addon_price, addon_qty in addons:
                     BookingAddon.objects.create(
-                        booking_item=b_item, name=a_name, price=a_price, qty=a_qty
+                        booking_item=booking_item, name=addon_name,
+                        price=addon_price, qty=addon_qty,
                     )
-                    # Addon dihitung per malam
-                    addon_total = a_price * a_qty * duration
-                    grand_total += addon_total
-
-        # Update Grand Total di master booking
-        booking.total_amount = grand_total
-        booking.save()
+                    grand_total += addon_price * addon_qty * duration_days
+            booking.total_amount = grand_total
+            booking.save(update_fields=['total_amount'])
 
         return redirect('bookings:detail_booking', pk=booking.id)
 
-    available_rooms = Room.objects.filter(hotel=hotel, operational_status='READY')
-    today_str = timezone.localdate().strftime('%Y-%m-%d')
-    return render(request, 'bookings/add.html', {'selected_room': selected_room, 'available_rooms': available_rooms, 'today': today_str})
+    try:
+        today_str = datetime.strptime(request.GET.get('check_in_date'), '%Y-%m-%d').date().strftime('%Y-%m-%d')
+    except (TypeError, ValueError):
+        today_str = timezone.localdate().strftime('%Y-%m-%d')
+    return render_form(check_in_date=today_str)
 
 # --- FUNGSI ACTION CHECK-IN & CHECK-OUT ---
 @login_required
+@require_POST
 def action_check_in(request, pk):
     booking = get_object_or_404(Booking, id=pk, hotel=request.user.employee.hotel)
     if booking.status == 'CONFIRMED': # Hanya yang sudah lunas/DP yang boleh masuk
@@ -271,6 +313,7 @@ def action_check_in(request, pk):
     return redirect('bookings:detail_booking', pk=pk)
 
 @login_required
+@require_POST
 def action_check_out(request, pk):
     booking = get_object_or_404(Booking, id=pk, hotel=request.user.employee.hotel)
     if booking.status == 'CHECKED_IN':
@@ -324,35 +367,64 @@ def detail_booking(request, pk):
 
 
 @login_required
+@require_POST
 def add_payment(request, pk):
-    if request.method == 'POST':
-        hotel = request.user.employee.hotel
-        booking = get_object_or_404(Booking, id=pk, hotel=hotel)
-        
-        amount = float(request.POST.get('amount', 0))
-        payment_method = request.POST.get('payment_method')
-        payment_type = request.POST.get('payment_type') # Bisa berisi FULL, DP, atau REFUND
-        
-        if amount > 0:
-            Payment.objects.create(
-                booking=booking,
-                amount=amount,
-                payment_method=payment_method,
-                payment_type=payment_type,
-            )
-            
-            # Cek Pembayaran (Ubah ke CONFIRMED selama ada uang masuk bersih / DP)
-            paid_amt = Payment.objects.filter(booking=booking).exclude(payment_type='REFUND').aggregate(Sum('amount'))['amount__sum'] or 0
-            ref_amt = Payment.objects.filter(booking=booking, payment_type='REFUND').aggregate(Sum('amount'))['amount__sum'] or 0
-            
-            # Hitung total uang bersih yang sudah diterima hotel
-            net_paid = paid_amt - ref_amt 
-            
-            # Jika ada uang yang masuk (walau hanya DP) dan status masih PENDING
-            if net_paid > 0 and booking.status == 'PENDING':
-                booking.status = 'CONFIRMED'
-                booking.save()
-                
+    hotel = request.user.employee.hotel
+    booking = get_object_or_404(Booking, id=pk, hotel=hotel)
+    payment_method = request.POST.get('payment_method')
+    payment_type = request.POST.get('payment_type')
+
+    valid_methods = {value for value, _ in Payment.PAYMENT_METHOD_CHOICES}
+    valid_types = {value for value, _ in Payment.TYPE_CHOICES}
+    if payment_method not in valid_methods or payment_type not in valid_types:
+        messages.error(request, 'GAGAL: Jenis atau metode pembayaran tidak valid.')
+        return redirect('bookings:detail_booking', pk=pk)
+
+    try:
+        amount = Decimal(request.POST.get('amount', ''))
+        if not amount.is_finite() or amount.as_tuple().exponent < -2 or amount.adjusted() > 9 or amount <= 0:
+            raise ValueError
+    except (InvalidOperation, TypeError, ValueError):
+        messages.error(request, 'GAGAL: Nominal pembayaran tidak valid.')
+        return redirect('bookings:detail_booking', pk=pk)
+
+    with transaction.atomic():
+        booking = get_object_or_404(Booking.objects.select_for_update(), id=pk, hotel=hotel)
+        paid_amount = Payment.objects.filter(booking=booking).exclude(payment_type='REFUND').aggregate(
+            Sum('amount')
+        )['amount__sum'] or Decimal('0')
+        refund_amount = Payment.objects.filter(booking=booking, payment_type='REFUND').aggregate(
+            Sum('amount')
+        )['amount__sum'] or Decimal('0')
+        net_paid = paid_amount - refund_amount
+        balance_due = booking.total_amount - net_paid
+
+        if payment_type == 'REFUND':
+            if amount > net_paid:
+                messages.error(request, 'GAGAL: Nominal refund tidak boleh melebihi pembayaran bersih yang diterima.')
+                return redirect('bookings:detail_booking', pk=pk)
+        else:
+            if balance_due <= 0:
+                messages.error(request, 'GAGAL: Booking ini tidak memiliki sisa tagihan untuk dibayar.')
+                return redirect('bookings:detail_booking', pk=pk)
+            if amount > balance_due:
+                messages.error(request, 'GAGAL: Nominal pembayaran tidak boleh melebihi sisa tagihan.')
+                return redirect('bookings:detail_booking', pk=pk)
+            if payment_type == 'FULL' and amount != balance_due:
+                messages.error(request, 'GAGAL: Pelunasan harus sama dengan seluruh sisa tagihan. Gunakan DP untuk pembayaran sebagian.')
+                return redirect('bookings:detail_booking', pk=pk)
+
+        Payment.objects.create(
+            booking=booking,
+            amount=amount,
+            payment_method=payment_method,
+            payment_type=payment_type,
+        )
+        if payment_type != 'REFUND' and booking.status == 'PENDING':
+            booking.status = 'CONFIRMED'
+            booking.save(update_fields=['status'])
+        messages.success(request, 'Pembayaran berhasil dicatat.')
+
     return redirect('bookings:detail_booking', pk=pk)
 
 
@@ -529,6 +601,7 @@ def booking_calendar(request):
 
 
 @login_required
+@manager_required
 def monthly_report(request):
     hotel = request.user.employee.hotel
     today = timezone.localdate()
@@ -662,6 +735,7 @@ def monthly_report(request):
 # EKSPOR EXCEL (.XLSX)
 # ==========================================
 @login_required
+@manager_required
 def export_excel(request):
     hotel = request.user.employee.hotel
     today = timezone.localdate()

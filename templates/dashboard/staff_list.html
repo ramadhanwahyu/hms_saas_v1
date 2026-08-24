@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% block title %}Kelola Staf - HMS SaaS{% endblock %}
+{% block page_title %}Daftar Staf Hotel{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h3>Daftar Pengguna / Staf</h3>
+        <a href="{% url 'dashboard:staff_add' %}" style="background-color: #3b82f6; color: white; padding: 8px 16px; border-radius: 4px; text-decoration: none; font-weight: bold;">+ Tambah Staf Baru</a>
+    </div>
+
+    <table class="data-table" style="width: 100%; border-collapse: collapse;">
+        <thead>
+            <tr style="background-color: #f8fafc; text-align: left;">
+                <th style="padding: 10px;">Nama Staf</th>
+                <th>Username</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Aksi</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for emp in staffs %}
+            <tr style="border-bottom: 1px solid #e2e8f0;">
+                <td style="padding: 10px;"><b>{{ emp.user.first_name|default:emp.user.username }}</b></td>
+                <td>{{ emp.user.username }}</td>
+                <td>
+                    <span class="badge" style="background-color: {% if emp.role == 'MANAGER' %}#8b5cf6{% else %}#64748b{% endif %}; color: white; padding: 3px 8px; border-radius: 4px; font-size: 0.8rem;">
+                        {{ emp.get_role_display }}
+                    </span>
+                </td>
+                <td>
+                    {% if emp.user.is_active %}
+                        <span style="color: #10b981; font-weight: bold;">Aktif</span>
+                    {% else %}
+                        <span style="color: #ef4444; font-weight: bold;">Nonaktif</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if emp.user != request.user %}
+                        <form method="post" action="{% url 'dashboard:staff_toggle_status' emp.id %}" style="display: inline;">
+                            {% csrf_token %}
+                            <button type="submit" style="color: {% if emp.user.is_active %}#ef4444{% else %}#10b981{% endif %}; font-size: 0.85rem; text-decoration: underline; background: none; border: none; padding: 0; cursor: pointer;">
+                                {% if emp.user.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}
+                            </button>
+                        </form>
+                    {% else %}
+                        <small style="color: #94a3b8;">(Akun Anda)</small>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

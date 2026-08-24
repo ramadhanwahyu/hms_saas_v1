@@ -119,9 +119,12 @@
                                 </span>
                             </td>
                             <td>
-                                <!-- Tombol Aksi Cepat (event.stopPropagation agar klik tombol tidak memicu klik baris) -->
-                                {% if arrival.status == 'CONFIRMED' %}
-                                    <a href="{% url 'bookings:action_check_in' arrival.id %}" class="btn-action-sm" style="background-color: #3b82f6;" onclick="event.stopPropagation();">Check-In</a>
+                            <!-- Tombol Aksi Cepat (event.stopPropagation agar klik tombol tidak memicu klik baris) -->
+                            {% if arrival.status == 'CONFIRMED' %}
+                                <form method="post" action="{% url 'bookings:action_check_in' arrival.id %}" style="display: inline;" onclick="event.stopPropagation();">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn-action-sm" style="background-color: #3b82f6; border: none; cursor: pointer;">Check-In</button>
+                                </form>
                                 {% else %}
                                     <small style="color: #94a3b8;">Belum Lunas</small>
                                 {% endif %}
@@ -163,7 +166,10 @@
                                 </span>
                             </td>
                             <td>
-                                <a href="{% url 'bookings:action_check_out' departure.id %}" class="btn-action-sm" style="background-color: #ef4444;" onclick="event.stopPropagation();">Check-Out</a>
+                                <form method="post" action="{% url 'bookings:action_check_out' departure.id %}" style="display: inline;" onclick="event.stopPropagation();">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn-action-sm" style="background-color: #ef4444; border: none; cursor: pointer;">Check-Out</button>
+                                </form>
                             </td>
                         </tr>
                         {% empty %}

@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% block title %}Pengaturan Akun - HMS SaaS{% endblock %}
+{% block page_title %}Pengaturan Profil Saya{% endblock %}
+
+{% block content %}
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(350px, 1fr)); gap: 20px;">
+    
+    <!-- FORM EDIT INFO PROFIL -->
+    <div class="card">
+        <h3 style="border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 15px;">Informasi Pengguna</h3>
+        <form method="POST">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_info">
+            
+            <div class="form-group" style="margin-bottom: 15px;">
+                <label style="display:block; margin-bottom: 5px; font-weight: bold;">Username</label>
+                <input type="text" name="username" class="form-control" value="{{ request.user.username }}" required style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:4px;">
+            </div>
+            
+            <div class="form-group" style="margin-bottom: 15px;">
+                <label style="display:block; margin-bottom: 5px; font-weight: bold;">Nama Depan</label>
+                <input type="text" name="first_name" class="form-control" value="{{ request.user.first_name }}" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:4px;">
+            </div>
+
+            <div class="form-group" style="margin-bottom: 15px;">
+                <label style="display:block; margin-bottom: 5px; font-weight: bold;">Email</label>
+                <input type="email" name="email" class="form-control" value="{{ request.user.email }}" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:4px;">
+            </div>
+
+            <div class="form-group" style="margin-bottom: 15px;">
+                <label style="display:block; margin-bottom: 5px; font-weight: bold;">Role Akses</label>
+                <input type="text" class="form-control" value="{{ request.user.employee.get_role_display }}" disabled style="width:100%; padding:8px; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:4px;">
+            </div>
+
+            <button type="submit" class="btn" style="background:#3b82f6; color:white; padding:10px 15px; border:none; border-radius:4px; cursor:pointer;">Simpan Perubahan</button>
+        </form>
+    </div>
+
+    <!-- FORM EDIT PASSWORD -->
+    <div class="card">
+        <h3 style="border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 15px;">Ubah Password</h3>
+        <form method="POST">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="change_password">
+            
+            <div class="form-group" style="margin-bottom: 15px;">
+                <label style="display:block; margin-bottom: 5px; font-weight: bold;">Password Lama</label>
+                <input type="password" name="old_password" required style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:4px;">
+            </div>
+
+            <div class="form-group" style="margin-bottom: 15px;">
+                <label style="display:block; margin-bottom: 5px; font-weight: bold;">Password Baru</label>
+                <input type="password" name="new_password1" required style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:4px;">
+            </div>
+
+            <div class="form-group" style="margin-bottom: 15px;">
+                <label style="display:block; margin-bottom: 5px; font-weight: bold;">Konfirmasi Password Baru</label>
+                <input type="password" name="new_password2" required style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:4px;">
+            </div>
+
+            <button type="submit" class="btn" style="background:#10b981; color:white; padding:10px 15px; border:none; border-radius:4px; cursor:pointer;">Update Password</button>
+        </form>
+    </div>
+
+</div>
+{% endblock %}
