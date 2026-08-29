@@ -1,40 +1,28 @@
 {% extends 'base.html' %}
-{% block title %}Tambah Staf Baru - HMS SaaS{% endblock %}
-{% block page_title %}Pendaftaran Staf Baru{% endblock %}
+
+{% block title %}Tambah Staf - Sohib Hotel{% endblock %}
+{% block page_title %}Tambah Staf{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
-<div class="card" style="max-width: 500px; margin: 0 auto;">
-    <h3 style="margin-bottom: 20px;">Form Tambah Staf</h3>
-    <form method="POST">
-        {% csrf_token %}
-        <div style="margin-bottom: 15px;">
-            <label style="display:block; margin-bottom: 5px; font-weight:bold;">Nama Lengkap / Dipanggil</label>
-            <input type="text" name="first_name" required style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:4px;">
-        </div>
+<div class="staff-form-page">
+    <section class="staff-form-intro">
+        <div><p class="staff-eyebrow">Akses hotel</p><h2>Tambah akun staf</h2><p>Buat akun baru dan tentukan hak aksesnya untuk operasional hotel.</p></div>
+        <a href="{% url 'dashboard:staff_list' %}" class="button-secondary">Kembali</a>
+    </section>
 
-        <div style="margin-bottom: 15px;">
-            <label style="display:block; margin-bottom: 5px; font-weight:bold;">Username Login</label>
-            <input type="text" name="username" required style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:4px;">
-        </div>
+    <section class="card staff-form-card">
+        {% if messages %}
+            {% for message in messages %}<div class="staff-alert staff-alert-error">{{ message }}</div>{% endfor %}
+        {% endif %}
+        <form method="post" class="staff-form">
+            {% csrf_token %}
+            <section class="staff-form-section"><p class="staff-form-section-label">Identitas login</p><div class="staff-form-grid"><div class="form-group"><label for="staff-name">Nama staf</label><input id="staff-name" type="text" name="first_name" class="form-control" required autocomplete="name" placeholder="Nama lengkap atau panggilan"></div><div class="form-group"><label for="staff-username">Username login</label><input id="staff-username" type="text" name="username" class="form-control" required autocomplete="username" placeholder="Contoh: reception_1"><small>Username harus unik dan akan digunakan saat login.</small></div></div><div class="form-group staff-password-field"><label for="staff-password">Password awal</label><input id="staff-password" type="password" name="password" class="form-control" required autocomplete="new-password" placeholder="Buat password untuk staf"><small>Sampaikan password ini secara aman kepada staf terkait.</small></div></section>
 
-        <div style="margin-bottom: 15px;">
-            <label style="display:block; margin-bottom: 5px; font-weight:bold;">Password Awal</label>
-            <input type="password" name="password" required style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:4px;">
-        </div>
+            <section class="staff-form-section staff-role-section"><p class="staff-form-section-label">Hak akses</p><div class="form-group"><label for="staff-role">Role akun</label><select id="staff-role" name="role" class="form-control" required><option value="FRONTDESK">Front Desk / Staf</option><option value="MANAGER">Owner / Manager</option></select><small><strong>Front Desk</strong> mengakses operasional harian. <strong>Owner / Manager</strong> juga dapat mengelola staf dan melihat laporan.</small></div></section>
 
-        <div style="margin-bottom: 20px;">
-            <label style="display:block; margin-bottom: 5px; font-weight:bold;">Hak Akses / Role</label>
-            <select name="role" required style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:4px;">
-                <option value="FRONTDESK">Front Desk / Staf (Akses Terbatas Operasional)</option>
-                <option value="MANAGER">Owner / Manager (Akses Penuh + Laporan)</option>
-            </select>
-        </div>
-
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-            <!-- REVISI: Mengubah 'accounts:staff_list' menjadi 'dashboard:staff_list' -->
-            <a href="{% url 'dashboard:staff_list' %}" style="color:#64748b; text-decoration:none;">Batal</a>
-            <button type="submit" style="background-color:#3b82f6; color:white; padding:10px 20px; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">Simpan Akun</button>
-        </div>
-    </form>
+            <div class="staff-form-actions"><a href="{% url 'dashboard:staff_list' %}" class="staff-form-cancel">Batal</a><button type="submit" class="btn-primary">Simpan akun staf</button></div>
+        </form>
+    </section>
 </div>
 {% endblock %}

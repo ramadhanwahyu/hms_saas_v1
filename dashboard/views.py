@@ -10,6 +10,7 @@ from django.contrib.auth.models import User
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
+from django.db.models import Prefetch
 from .decorators import hotel_required, manager_required
 from core.models import Employee
 
@@ -38,13 +39,21 @@ def dashboard_home(request):
     arrivals_today = Booking.objects.filter(
         hotel=hotel, 
         check_in_date=operational_date
-    ).exclude(status__in=['CANCELED', 'CHECKED_IN', 'CHECKED_OUT']).prefetch_related('items__room')
+    ).exclude(status__in=['CANCELED', 'CHECKED_IN', 'CHECKED_OUT']).prefetch_related(
+        Prefetch('items', queryset=BookingItem.objects.select_related('room', 'room_category').order_by(
+            'room_category__name', 'room__room_number'
+        ))
+    )
     
     departures_today = Booking.objects.filter(
         hotel=hotel, 
         check_out_date=operational_date, 
         status='CHECKED_IN'
-    ).prefetch_related('items__room')
+    ).prefetch_related(
+        Prefetch('items', queryset=BookingItem.objects.select_related('room', 'room_category').order_by(
+            'room_category__name', 'room__room_number'
+        ))
+    )
     
     # Kamar yang aktif di tanggal operasional ini
     active_bookings = Booking.objects.filter(
@@ -61,7 +70,9 @@ def dashboard_home(request):
     # ==========================================
     # LOGIKA UNTUK ROOM RACK / GRID (BARIS 2)
     # ==========================================
-    rooms = list(Room.objects.filter(hotel=hotel).select_related('category').order_by('room_number'))
+    rooms = list(Room.objects.filter(hotel=hotel).select_related('category').order_by(
+        'category__name', 'room_number'
+    ))
     room_booking_map = {item.room.id: item for item in active_items}
     occupied_room_ids = set(room_booking_map)
     occupied_rooms_count = len(occupied_room_ids)

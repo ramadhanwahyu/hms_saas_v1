@@ -2,20 +2,44 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db.models.deletion import ProtectedError
+from django.db.models import Count
+from decimal import Decimal, ROUND_HALF_UP
 from bookings.models import BookingItem
 from dashboard.decorators import hotel_required
 from .models import Room, RoomCategory
+
+
+def format_rupiah(amount):
+    return format(
+        Decimal(amount).quantize(Decimal('1'), rounding=ROUND_HALF_UP), ','
+    ).replace(',', '.')
+
+
+def formatted_categories(hotel):
+    categories = list(RoomCategory.objects.filter(hotel=hotel).order_by('name'))
+    for category in categories:
+        category.base_price_rupiah = format_rupiah(category.base_price)
+    return categories
 
 # --- READ: Daftar Kamar ---
 @login_required
 @hotel_required
 def room_list(request):
     hotel = request.user.employee.hotel
-    # Ambil semua kamar milik hotel ini, urutkan berdasarkan nomor kamar
-    rooms = Room.objects.filter(hotel=hotel).select_related('category').order_by('room_number')
+    # Kelompokkan berdasarkan kategori, lalu urutkan nomor kamar dalam kategori tersebut.
+    rooms = list(Room.objects.filter(hotel=hotel).select_related('category').order_by(
+        'category__name', 'room_number'
+    ))
+    room_groups = []
+    for room in rooms:
+        if not room_groups or room_groups[-1]['category'].id != room.category_id:
+            room.category.base_price_rupiah = format_rupiah(room.category.base_price)
+            room_groups.append({'category': room.category, 'rooms': []})
+        room_groups[-1]['rooms'].append(room)
     
     context = {
         'rooms': rooms,
+        'room_groups': room_groups,
     }
     return render(request, 'rooms/list.html', context)
 
@@ -24,7 +48,7 @@ def room_list(request):
 @hotel_required
 def room_add(request):
     hotel = request.user.employee.hotel
-    categories = RoomCategory.objects.filter(hotel=hotel)
+    categories = formatted_categories(hotel)
     
     if request.method == 'POST':
         room_number = request.POST.get('room_number')
@@ -57,7 +81,7 @@ def room_add(request):
 def room_edit(request, pk):
     hotel = request.user.employee.hotel
     room = get_object_or_404(Room, id=pk, hotel=hotel)
-    categories = RoomCategory.objects.filter(hotel=hotel)
+    categories = formatted_categories(hotel)
     
     if request.method == 'POST':
         new_room_number = request.POST.get('room_number')
@@ -108,7 +132,11 @@ def room_delete(request, pk):
 @hotel_required
 def category_list(request):
     hotel = request.user.employee.hotel
-    categories = RoomCategory.objects.filter(hotel=hotel).order_by('name')
+    categories = RoomCategory.objects.filter(hotel=hotel).annotate(
+        room_count=Count('rooms')
+    ).order_by('name')
+    for category in categories:
+        category.base_price_rupiah = format_rupiah(category.base_price)
     return render(request, 'rooms/category_list.html', {'categories': categories})
 
 # --- CREATE: Tambah Kategori ---

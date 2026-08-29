@@ -1,41 +1,52 @@
 {% extends 'base.html' %}
-{% block title %}{{ action }} Kategori Kamar{% endblock %}
-{% block page_title %}{{ action }} Kategori Kamar{% endblock %}
+
+{% block title %}{{ action }} Kategori - Sohib Hotel{% endblock %}
+{% block page_title %}{{ action }} Kategori{% endblock %}
+{% block page_header %}{% endblock %}
+
 {% block content %}
-<div class="card" style="max-width: 600px;">
-    {% if messages %}
-        {% for message in messages %}
-            <div style="background-color: #fee2e2; color: #ef4444; padding: 12px; margin-bottom: 15px; border-radius: 6px;">
-                {{ message }}
-            </div>
-        {% endfor %}
-    {% endif %}
+<div class="category-form-page">
+    <section class="category-form-intro">
+        <div><p class="category-list-eyebrow">Konfigurasi kamar</p><h2>{{ action }} kategori kamar</h2><p>Tentukan tarif dasar dan kapasitas agar kategori siap digunakan pada kamar fisik.</p></div>
+        <a href="{% url 'rooms:category_list' %}" class="button-secondary">Kembali</a>
+    </section>
 
-    <form method="POST">
-        {% csrf_token %}
-        <div class="form-group" style="margin-bottom: 15px;">
-            <label>Nama Kategori</label>
-            <input type="text" name="name" class="form-control" value="{{ category.name|default:'' }}" required placeholder="Contoh: Deluxe, Suite, Standard">
-        </div>
-        
-        <div class="form-group" style="margin-bottom: 15px;">
-            <label>Harga Dasar (Per Malam)</label>
-            <input type="number" name="base_price" class="form-control" value="{{ category.base_price|floatformat:0|default:'' }}" required placeholder="Contoh: 500000">
-            <small style="color: #64748b; margin-top: 5px;">Harga default yang akan muncul saat resepsionis membuat booking.</small>
-        </div>
+    <section class="card category-form-card">
+        {% if messages %}
+            {% for message in messages %}<div class="rooms-list-alert rooms-list-alert-error">{{ message }}</div>{% endfor %}
+        {% endif %}
 
-        <div class="form-group" style="margin-bottom: 15px;">
-            <label>Kapasitas Maksimal (Tamu)</label>
-            <input type="number" name="capacity" class="form-control" value="{{ category.capacity|default:2 }}" required min="1">
-        </div>
+        <form method="post" class="category-form" id="category-form">
+            {% csrf_token %}
+            <div class="category-form-section"><p class="category-form-section-label">Informasi kategori</p><div class="form-group"><label for="category-name">Nama kategori</label><input id="category-name" type="text" name="name" class="form-control" value="{{ category.name|default:'' }}" required placeholder="Contoh: Deluxe, Suite, Standard"></div><div class="form-group"><label for="category-description">Deskripsi / fasilitas <span>Opsional</span></label><textarea id="category-description" name="description" class="form-control" rows="4" placeholder="Contoh: AC, TV, air panas, dan pemandangan kota">{{ category.description|default:'' }}</textarea></div></div>
 
-        <div class="form-group" style="margin-bottom: 25px;">
-            <label>Deskripsi / Fasilitas (Opsional)</label>
-            <textarea name="description" class="form-control" rows="3" placeholder="Contoh: AC, TV, Air Panas, View Gunung">{{ category.description|default:'' }}</textarea>
-        </div>
+            <div class="category-form-section category-form-pricing"><p class="category-form-section-label">Tarif &amp; kapasitas</p><div class="category-form-grid"><div class="form-group"><label for="base-price-display">Tarif dasar per malam</label><div class="category-money-input"><span>Rp</span><input id="base-price-display" type="text" inputmode="numeric" autocomplete="off" class="form-control" value="{{ category.base_price|floatformat:0|default:'' }}" required placeholder="500.000"><input id="base-price-value" type="hidden" name="base_price"></div><small>Tarif default yang muncul ketika resepsionis membuat booking.</small></div><div class="form-group"><label for="category-capacity">Kapasitas maksimal</label><div class="category-capacity-input"><input id="category-capacity" type="number" name="capacity" class="form-control" value="{{ category.capacity|default:2 }}" required min="1"><span>orang</span></div><small>Jumlah maksimum tamu dalam satu kamar.</small></div></div></div>
 
-        <button type="submit" class="btn-primary">Simpan Kategori</button>
-        <a href="{% url 'rooms:category_list' %}" style="margin-left: 15px; color: #64748b; text-decoration: none;">Batal</a>
-    </form>
+            <div class="category-form-actions"><a href="{% url 'rooms:category_list' %}" class="category-form-cancel">Batal</a><button type="submit" class="btn-primary">Simpan kategori</button></div>
+        </form>
+    </section>
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const displayInput = document.getElementById('base-price-display');
+        const valueInput = document.getElementById('base-price-value');
+        const form = document.getElementById('category-form');
+
+        function digitsOnly(value) {
+            return value.replace(/\D/g, '');
+        }
+
+        function syncPrice() {
+            const rawValue = digitsOnly(displayInput.value);
+            valueInput.value = rawValue;
+            displayInput.value = rawValue ? new Intl.NumberFormat('id-ID').format(rawValue) : '';
+        }
+
+        displayInput.addEventListener('input', syncPrice);
+        displayInput.addEventListener('blur', syncPrice);
+        form.addEventListener('submit', syncPrice);
+        syncPrice();
+    });
+</script>
 {% endblock %}

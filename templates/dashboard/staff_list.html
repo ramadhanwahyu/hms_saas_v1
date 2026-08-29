@@ -1,56 +1,44 @@
 {% extends 'base.html' %}
-{% block title %}Kelola Staf - HMS SaaS{% endblock %}
-{% block page_title %}Daftar Staf Hotel{% endblock %}
+
+{% block title %}Staf & Akun - Sohib Hotel{% endblock %}
+{% block page_title %}Staf & Akun{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
-<div class="card">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-        <h3>Daftar Pengguna / Staf</h3>
-        <a href="{% url 'dashboard:staff_add' %}" style="background-color: #3b82f6; color: white; padding: 8px 16px; border-radius: 4px; text-decoration: none; font-weight: bold;">+ Tambah Staf Baru</a>
-    </div>
+<div class="staff-list-page">
+    <section class="staff-list-intro">
+        <div><p class="staff-eyebrow">Akses hotel</p><h2>Staf &amp; akun</h2><p>Kelola akun pengguna dan hak akses operasional hotel.</p></div>
+        <a href="{% url 'dashboard:staff_add' %}" class="btn-primary">+ Tambah staf</a>
+    </section>
 
-    <table class="data-table" style="width: 100%; border-collapse: collapse;">
-        <thead>
-            <tr style="background-color: #f8fafc; text-align: left;">
-                <th style="padding: 10px;">Nama Staf</th>
-                <th>Username</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Aksi</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for emp in staffs %}
-            <tr style="border-bottom: 1px solid #e2e8f0;">
-                <td style="padding: 10px;"><b>{{ emp.user.first_name|default:emp.user.username }}</b></td>
-                <td>{{ emp.user.username }}</td>
-                <td>
-                    <span class="badge" style="background-color: {% if emp.role == 'MANAGER' %}#8b5cf6{% else %}#64748b{% endif %}; color: white; padding: 3px 8px; border-radius: 4px; font-size: 0.8rem;">
-                        {{ emp.get_role_display }}
-                    </span>
-                </td>
-                <td>
-                    {% if emp.user.is_active %}
-                        <span style="color: #10b981; font-weight: bold;">Aktif</span>
-                    {% else %}
-                        <span style="color: #ef4444; font-weight: bold;">Nonaktif</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if emp.user != request.user %}
-                        <form method="post" action="{% url 'dashboard:staff_toggle_status' emp.id %}" style="display: inline;">
-                            {% csrf_token %}
-                            <button type="submit" style="color: {% if emp.user.is_active %}#ef4444{% else %}#10b981{% endif %}; font-size: 0.85rem; text-decoration: underline; background: none; border: none; padding: 0; cursor: pointer;">
-                                {% if emp.user.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}
-                            </button>
-                        </form>
-                    {% else %}
-                        <small style="color: #94a3b8;">(Akun Anda)</small>
-                    {% endif %}
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+    {% if messages %}
+        {% for message in messages %}<div class="staff-alert {% if message.tags == 'error' %}staff-alert-error{% else %}staff-alert-success{% endif %}">{{ message }}</div>{% endfor %}
+    {% endif %}
+
+    <section class="card staff-list-card">
+        <div class="staff-list-card-header"><div><h3>Daftar pengguna</h3><p>{{ staffs|length }} akun terhubung ke hotel ini.</p></div></div>
+        <div class="staff-table-wrap">
+            <table class="data-table staff-table">
+                <thead><tr><th>Pengguna</th><th>Username</th><th>Role</th><th>Status</th><th><span class="visually-hidden">Aksi</span></th></tr></thead>
+                <tbody>
+                    {% for emp in staffs %}
+                        <tr>
+                            <td><div class="staff-person"><span class="staff-avatar">{{ emp.user.first_name|default:emp.user.username|first|upper }}</span><div><strong>{{ emp.user.first_name|default:emp.user.username }}</strong>{% if emp.user == request.user %}<small>Akun Anda</small>{% endif %}</div></div></td>
+                            <td><span class="staff-username">@{{ emp.user.username }}</span></td>
+                            <td><span class="staff-role {% if emp.role == 'MANAGER' %}staff-role-manager{% else %}staff-role-frontdesk{% endif %}">{{ emp.get_role_display }}</span></td>
+                            <td><span class="staff-account-status {% if emp.user.is_active %}staff-account-active{% else %}staff-account-inactive{% endif %}"><i></i>{% if emp.user.is_active %}Aktif{% else %}Nonaktif{% endif %}</span></td>
+                            <td class="staff-action-cell">
+                                {% if emp.user != request.user %}
+                                    <form method="post" action="{% url 'dashboard:staff_toggle_status' emp.id %}">{% csrf_token %}<button type="submit" class="staff-toggle-button {% if emp.user.is_active %}staff-deactivate-button{% else %}staff-activate-button{% endif %}">{% if emp.user.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}</button></form>
+                                {% else %}<span class="staff-current-user">Akun utama</span>{% endif %}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="5" class="staff-table-empty"><strong>Belum ada staf terdaftar.</strong><span>Tambahkan akun untuk membagikan akses operasional hotel.</span></td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
 </div>
 {% endblock %}

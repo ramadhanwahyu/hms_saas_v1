@@ -1,154 +1,119 @@
 {% extends 'base.html' %}
-{% block title %}Laporan Bulanan{% endblock %}
-{% block page_title %}Laporan & Analisis Kinerja Hotel{% endblock %}
+
+{% block title %}Laporan - Sohib Hotel{% endblock %}
+{% block page_title %}Laporan{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
-<div class="card" style="margin-bottom: 25px;">
-    <!-- NAVIGASI BULAN & EKSPOR -->
-    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
-        <div style="display: flex; gap: 10px;">
-            <a href="{% url 'bookings:monthly_report' %}?month={{ prev_month }}&year={{ prev_year }}" class="btn-primary" style="background-color: #64748b; text-decoration: none;">&laquo; Bulan Lalu</a>
-            <a href="{% url 'bookings:monthly_report' %}?month={{ next_month }}&year={{ next_year }}" class="btn-primary" style="background-color: #64748b; text-decoration: none;">Bulan Depan &raquo;</a>
-        </div>
-        
-        <h2 style="color: #0f172a; margin: 0;">{{ month_name }} {{ year }}</h2>
-
+<div class="report-page">
+    <section class="report-intro">
         <div>
-            <a href="{% url 'bookings:export_excel' %}?month={{ target_month }}&year={{ year }}" class="btn-primary" style="background-color: #10b981; text-decoration: none;">📥 Ekspor ke Excel (.xlsx)</a>
+            <p class="report-eyebrow">Analisis operasional</p>
+            <h2>Laporan bulanan</h2>
+            <p class="report-intro-copy">Pantau pendapatan dan tingkat hunian hotel dalam satu periode.</p>
         </div>
-    </div>
-</div>
+        <a href="{% url 'bookings:export_excel' %}?month={{ target_month }}&amp;year={{ year }}" class="report-export-button">Ekspor Excel <span>.xlsx</span></a>
+    </section>
 
-<!-- BARIS 1: KARTU HIGHLIGHT (Total Pendapatan, Occupancy, ADR) -->
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 25px;">
-    <div class="card">
-        <h3 style="color: #64748b; font-size: 0.95rem; margin-bottom: 10px;">Total Pendapatan Bulan Ini</h3>
-        <p style="font-size: 2rem; font-weight: bold; color: #2563eb;">Rp {{ total_revenue|floatformat:0 }}</p>
-    </div>
-    <div class="card">
-        <h3 style="color: #64748b; font-size: 0.95rem; margin-bottom: 10px;">Occupancy Rate (Tingkat Penghunian)</h3>
-        <p style="font-size: 2rem; font-weight: bold; color: #10b981;">{{ occupancy_rate }}%</p>
-    </div>
-    <div class="card">
-        <h3 style="color: #64748b; font-size: 0.95rem; margin-bottom: 10px;">ADR (Average Daily Rate)</h3>
-        <p style="font-size: 2rem; font-weight: bold; color: #f59e0b;">Rp {{ adr|floatformat:0 }}</p>
-    </div>
-</div>
+    <section class="report-period-card" aria-label="Pilih periode laporan">
+        <a href="{% url 'bookings:monthly_report' %}?month={{ prev_month }}&amp;year={{ prev_year }}" class="report-period-nav" aria-label="Bulan sebelumnya">&larr;<span>Bulan lalu</span></a>
+        <div class="report-current-period"><span>Periode laporan</span><strong>{{ month_name }} {{ year }}</strong></div>
+        <a href="{% url 'bookings:monthly_report' %}?month={{ next_month }}&amp;year={{ next_year }}" class="report-period-nav report-period-next" aria-label="Bulan berikutnya"><span>Bulan depan</span>&rarr;</a>
+    </section>
 
-<!-- BARIS 2: OCCUPANCY PER KATEGORI KAMAR -->
-<div class="card" style="margin-bottom: 25px;">
-    <h3 style="color: #0f172a; margin-bottom: 15px; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px;">Tingkat Okupansi Berdasarkan Kategori Kamar</h3>
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px;">
-        {% for cat in category_stats %}
-        <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 15px; border-radius: 6px;">
-            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                <b>{{ cat.name }}</b>
-                <span style="color: #2563eb; font-weight: bold;">{{ cat.occupancy }}%</span>
-            </div>
-            <!-- Progress Bar -->
-            <div style="width: 100%; background-color: #e2e8f0; border-radius: 4px; height: 10px; overflow: hidden;">
-                <div style="width: {{ cat.occupancy }}%; background-color: #3b82f6; height: 100%;"></div>
-            </div>
-            <small style="color: #64748b; margin-top: 5px; display: block;">Total Kamar: {{ cat.total_rooms }} unit | Terjual: {{ cat.sold_nights }} malam</small>
+    <section class="report-metrics" aria-label="Ringkasan performa">
+        <article class="report-metric report-metric-revenue">
+            <p class="report-metric-label">Total pendapatan</p>
+            <p class="report-metric-value">Rp {{ total_revenue_rupiah }}</p>
+            <p class="report-metric-note">Akumulasi kamar dan layanan</p>
+        </article>
+        <article class="report-metric report-metric-occupancy">
+            <p class="report-metric-label">Tingkat hunian</p>
+            <p class="report-metric-value">{{ occupancy_rate }}<span>%</span></p>
+            <p class="report-metric-note">Rata-rata kamar terisi</p>
+        </article>
+        <article class="report-metric report-metric-adr">
+            <p class="report-metric-label">Average daily rate</p>
+            <p class="report-metric-value">Rp {{ adr_rupiah }}</p>
+            <p class="report-metric-note">Rata-rata tarif kamar per malam</p>
+        </article>
+    </section>
+
+    <section class="card report-section report-category-section">
+        <div class="report-section-heading">
+            <div><p class="report-eyebrow">Komposisi kamar</p><h3>Okupansi per kategori</h3></div>
+            <p>Performa penjualan kamar selama periode ini.</p>
         </div>
-        {% empty %}
-        <p style="color: #64748b;">Belum ada kategori kamar terdaftar.</p>
-        {% endfor %}
-    </div>
+        <div class="report-category-grid">
+            {% for cat in category_stats %}
+                <article class="report-category-card">
+                    <div class="report-category-top"><strong>{{ cat.name }}</strong><span>{{ cat.occupancy }}%</span></div>
+                    <div class="report-progress" role="progressbar" aria-label="Okupansi {{ cat.name }}" aria-valuenow="{{ cat.occupancy }}" aria-valuemin="0" aria-valuemax="100"><i style="width: {{ cat.occupancy }}%;"></i></div>
+                    <p><b>{{ cat.total_rooms }}</b> kamar <em>&middot;</em> <b>{{ cat.sold_nights }}</b> malam terjual</p>
+                </article>
+            {% empty %}
+                <div class="report-empty-state"><strong>Belum ada kategori kamar.</strong><span>Tambahkan kategori dan kamar untuk melihat statistik okupansi.</span></div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="card report-section report-chart-card">
+        <div class="report-section-heading">
+            <div><p class="report-eyebrow">Pergerakan harian</p><h3>Tren pendapatan &amp; hunian</h3></div>
+            <div class="report-chart-legend"><span><i class="report-legend-revenue"></i>Pendapatan</span><span><i class="report-legend-rooms"></i>Kamar terisi</span></div>
+        </div>
+        <div class="report-chart-wrap"><canvas id="revenueChart"></canvas></div>
+    </section>
+
+    <section class="card report-section report-daily-section">
+        <div class="report-section-heading">
+            <div><p class="report-eyebrow">Data operasional</p><h3>Rincian kinerja harian</h3></div>
+            <p>Perhitungan menggunakan tanggal masa inap.</p>
+        </div>
+        <div class="report-table-wrap">
+            <table class="data-table report-table">
+                <thead><tr><th>Tanggal</th><th>Kamar terisi</th><th>Okupansi</th><th>Pendapatan kamar</th><th>Layanan tambahan</th><th>Total pendapatan</th></tr></thead>
+                <tbody>
+                    {% for row in daily_report %}
+                        <tr><td><strong>{{ row.date|date:"d M Y" }}</strong></td><td>{{ row.rooms_sold }} <span>unit</span></td><td><span class="report-occupancy-value">{{ row.occupancy_pct }}%</span></td><td>Rp {{ row.room_rev_rupiah }}</td><td>Rp {{ row.addon_rev_rupiah }}</td><td><strong class="report-revenue-value">Rp {{ row.total_rev_rupiah }}</strong></td></tr>
+                    {% empty %}
+                        <tr><td colspan="6" class="report-table-empty">Belum ada data untuk periode ini.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
 </div>
 
-<!-- BARIS 3: GRAFIK VISUAL (Chart.js) -->
-<div class="card" style="margin-bottom: 25px;">
-    <h3 style="color: #0f172a; margin-bottom: 15px;">Grafik Tren Harian</h3>
-    <div style="height: 300px; position: relative;">
-        <canvas id="revenueChart"></canvas>
-    </div>
-</div>
-
-<!-- BARIS 4: TABEL RINCIAN HARIAN (Accrual Basis) -->
-<div class="card">
-    <h3 style="color: #0f172a; margin-bottom: 15px;">Rincian Kinerja Harian</h3>
-    <div style="overflow-x: auto;">
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th>Tanggal</th>
-                    <th>Kamar Terisi</th>
-                    <th>Okupansi (%)</th>
-                    <th>Pendapatan Kamar</th>
-                    <th>Pendapatan Tambahan</th>
-                    <th>Total Pendapatan Harian</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in daily_report %}
-                <tr>
-                    <td>{{ row.date|date:"d M Y" }}</td>
-                    <td><b>{{ row.rooms_sold }}</b> unit</td>
-                    <td>{{ row.occupancy_pct }}%</td>
-                    <td>Rp {{ row.room_rev|floatformat:0 }}</td>
-                    <td>Rp {{ row.addon_rev|floatformat:0 }}</td>
-                    <td><b>Rp {{ row.total_rev|floatformat:0 }}</b></td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-
-<!-- CDN Chart.js untuk Grafik -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-    const ctx = document.getElementById('revenueChart').getContext('2d');
-    
-    // Ambil data dari backend python ke format JSON JavaScript
+    const canvas = document.getElementById('revenueChart');
+    const chartContext = canvas.getContext('2d');
     const labels = [{% for row in daily_report %}"{{ row.date|date:'d' }}",{% endfor %}];
     const revenueData = [{% for row in daily_report %}{{ row.total_rev }},{% endfor %}];
     const roomsData = [{% for row in daily_report %}{{ row.rooms_sold }},{% endfor %}];
+    const revenueGradient = chartContext.createLinearGradient(0, 0, 0, 300);
+    revenueGradient.addColorStop(0, 'rgba(38, 111, 184, .22)');
+    revenueGradient.addColorStop(1, 'rgba(38, 111, 184, 0)');
 
-    const revenueChart = new Chart(ctx, {
+    new Chart(chartContext, {
         type: 'line',
         data: {
             labels: labels,
             datasets: [
-                {
-                    label: 'Total Pendapatan (Rp)',
-                    data: revenueData,
-                    borderColor: '#2563eb',
-                    backgroundColor: 'rgba(37, 99, 235, 0.1)',
-                    borderWidth: 2,
-                    yAxisID: 'y',
-                    fill: true,
-                    tension: 0.1
-                },
-                {
-                    label: 'Kamar Terisi (Unit)',
-                    data: roomsData,
-                    borderColor: '#10b981',
-                    backgroundColor: 'transparent',
-                    borderWidth: 2,
-                    yAxisID: 'y1',
-                    tension: 0.1
-                }
+                { label: 'Pendapatan', data: revenueData, borderColor: '#256fb8', backgroundColor: revenueGradient, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 4, yAxisID: 'revenue', fill: true, tension: .35 },
+                { label: 'Kamar terisi', data: roomsData, borderColor: '#17a26a', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, yAxisID: 'rooms', fill: false, tension: .35 }
             ]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { display: false }, tooltip: { backgroundColor: '#102b50', padding: 11, titleFont: { weight: '600' }, bodyFont: { size: 12 }, callbacks: { label: function(context) { return context.dataset.yAxisID === 'revenue' ? 'Pendapatan: Rp ' + new Intl.NumberFormat('id-ID').format(context.parsed.y) : 'Kamar terisi: ' + context.parsed.y; } } } },
             scales: {
-                y: {
-                    type: 'linear',
-                    display: true,
-                    position: 'left',
-                    title: { display: true, text: 'Pendapatan (Rp)' }
-                },
-                y1: {
-                    type: 'linear',
-                    display: true,
-                    position: 'right',
-                    grid: { drawOnChartArea: false },
-                    title: { display: true, text: 'Jumlah Kamar Terisi' }
-                }
+                x: { grid: { display: false }, border: { display: false }, ticks: { color: '#758399', font: { size: 11 }, maxTicksLimit: 10 } },
+                revenue: { position: 'left', grid: { color: '#e9eef4' }, border: { display: false }, ticks: { color: '#758399', font: { size: 10 }, callback: function(value) { return 'Rp ' + new Intl.NumberFormat('id-ID', { notation: 'compact', maximumFractionDigits: 1 }).format(value); } } },
+                rooms: { position: 'right', grid: { drawOnChartArea: false }, border: { display: false }, ticks: { color: '#758399', font: { size: 10 }, precision: 0 } }
             }
         }
     });

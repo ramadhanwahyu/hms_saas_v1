@@ -3,20 +3,20 @@ from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 from datetime import datetime, date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import os
 import uuid
 from django.db import transaction
-from django.db.models import Sum # Tambahkan import ini untuk menghitung total
+from django.db.models import Sum, Prefetch # Tambahkan import ini untuk menghitung total
 from rooms.models import Room
 from .models import Guest, Booking, BookingItem, Payment, BookingAddon
 from rooms.models import RoomCategory 
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.contrib import messages
-from django.template.loader import render_to_string, get_template
+from django.template.loader import render_to_string
 from django.http import HttpResponse
 from django.views.decorators.http import require_POST
 from django.db.models import Sum
-from xhtml2pdf import pisa
 import calendar
 import openpyxl
 from dashboard.decorators import hotel_required, manager_required
@@ -37,6 +37,28 @@ def format_rupiah(amount):
         ',',
     ).replace(',', '.')
 
+
+_weasyprint_dll_directory_handle = None
+
+
+def render_pdf_with_weasyprint(html, base_url):
+    """Render PDF lazily so a missing Windows runtime never breaks the whole app."""
+    global _weasyprint_dll_directory_handle
+
+    if os.name == 'nt':
+        dll_directory = os.environ.get(
+            'WEASYPRINT_DLL_DIRECTORIES',
+            r'C:\msys64\ucrt64\bin',
+        ).split(';')[0]
+        if (
+            _weasyprint_dll_directory_handle is None
+            and os.path.isdir(dll_directory)
+        ):
+            _weasyprint_dll_directory_handle = os.add_dll_directory(dll_directory)
+
+    from weasyprint import HTML
+    return HTML(string=html, base_url=base_url).write_pdf()
+
 @login_required
 @hotel_required
 def booking_list(request):
@@ -50,7 +72,11 @@ def booking_list(request):
     bookings = (
         Booking.objects.filter(hotel=hotel)
         .select_related('guest')
-        .prefetch_related('items__room')
+        .prefetch_related(
+            Prefetch('items', queryset=BookingItem.objects.select_related('room', 'room_category').order_by(
+                'room_category__name', 'room__room_number'
+            ))
+        )
         .order_by('-created_at')
     )
 
@@ -200,7 +226,9 @@ def add_booking(request):
         """Render the booking form without trusting data submitted by the client."""
         return render(request, 'bookings/add.html', {
             'error': error,
-            'available_rooms': Room.objects.filter(hotel=hotel, operational_status='READY'),
+            'available_rooms': Room.objects.filter(
+                hotel=hotel, operational_status='READY'
+            ).select_related('category').order_by('category__name', 'room_number'),
             'today': values.get('check_in_date', min_check_in_date.strftime('%Y-%m-%d')),
             'min_check_in_date': min_check_in_date.strftime('%Y-%m-%d'),
             'check_out_date': values.get('check_out_date', ''),
@@ -388,7 +416,9 @@ def detail_booking(request, pk):
 
     # SIAPKAN DATA RINCIAN (SUBTOTAL)
     enhanced_items = []
-    for item in booking.items.select_related('room', 'room_category').prefetch_related('addons').all():
+    for item in booking.items.select_related('room', 'room_category').prefetch_related('addons').order_by(
+        'room_category__name', 'room__room_number'
+    ):
         item_subtotal = item.price_per_night * duration
         enhanced_addons = []
         for addon in item.addons.all():
@@ -513,18 +543,34 @@ def invoice_thermal(request, pk):
     if duration < 1: duration = 1
 
     enhanced_items = []
-    for item in booking.items.prefetch_related('addons').all():
+    for item in booking.items.select_related('room', 'room_category').prefetch_related('addons').order_by(
+        'room_category__name', 'room__room_number'
+    ):
         item_subtotal = item.price_per_night * duration
         enhanced_addons = []
         for addon in item.addons.all():
             addon_subtotal = addon.price * addon.qty * duration
-            enhanced_addons.append({'addon': addon, 'subtotal': addon_subtotal})
-        enhanced_items.append({'item': item, 'subtotal': item_subtotal, 'addons': enhanced_addons})
+            enhanced_addons.append({
+                'addon': addon,
+                'subtotal': addon_subtotal,
+                'price_rupiah': format_rupiah(addon.price),
+                'subtotal_rupiah': format_rupiah(addon_subtotal),
+            })
+        enhanced_items.append({
+            'item': item,
+            'subtotal': item_subtotal,
+            'price_rupiah': format_rupiah(item.price_per_night),
+            'subtotal_rupiah': format_rupiah(item_subtotal),
+            'addons': enhanced_addons,
+        })
 
     context = {
         'hotel': hotel, 'booking': booking, 'enhanced_items': enhanced_items,
         'duration': duration, 'total_paid': total_paid,
         'balance_due': balance_due, 'tanggal_cetak': timezone.now(),
+        'booking_total_rupiah': format_rupiah(booking.total_amount),
+        'total_paid_rupiah': format_rupiah(total_paid),
+        'balance_due_rupiah': format_rupiah(abs(balance_due)),
     }
     return render(request, 'bookings/invoice_thermal.html', context)
 
@@ -547,29 +593,49 @@ def invoice_pdf(request, pk):
     if duration < 1: duration = 1
 
     enhanced_items = []
-    for item in booking.items.prefetch_related('addons').all():
+    for item in booking.items.select_related('room', 'room_category').prefetch_related('addons').order_by(
+        'room_category__name', 'room__room_number'
+    ):
         item_subtotal = item.price_per_night * duration
         enhanced_addons = []
         for addon in item.addons.all():
             addon_subtotal = addon.price * addon.qty * duration
-            enhanced_addons.append({'addon': addon, 'subtotal': addon_subtotal})
-        enhanced_items.append({'item': item, 'subtotal': item_subtotal, 'addons': enhanced_addons})
+            enhanced_addons.append({
+                'addon': addon,
+                'subtotal': addon_subtotal,
+                'price_rupiah': format_rupiah(addon.price),
+                'subtotal_rupiah': format_rupiah(addon_subtotal),
+            })
+        enhanced_items.append({
+            'item': item,
+            'subtotal': item_subtotal,
+            'price_rupiah': format_rupiah(item.price_per_night),
+            'subtotal_rupiah': format_rupiah(item_subtotal),
+            'addons': enhanced_addons,
+        })
 
     context = {
         'hotel': hotel, 'booking': booking, 'enhanced_items': enhanced_items,
         'duration': duration, 'total_paid': total_paid,
         'balance_due': balance_due, 'tanggal_cetak': timezone.now(),
+        'booking_total_rupiah': format_rupiah(booking.total_amount),
+        'total_paid_rupiah': format_rupiah(total_paid),
+        'balance_due_rupiah': format_rupiah(abs(balance_due)),
     }
     
-    response = HttpResponse(content_type='application/pdf')
     filename = f"Invoice_{booking.booking_reference}.pdf"
+    html = render_to_string('bookings/invoice_pdf.html', context, request=request)
+    try:
+        pdf = render_pdf_with_weasyprint(html, request.build_absolute_uri('/'))
+    except (ImportError, OSError):
+        messages.error(
+            request,
+            'Generator Invoice PDF belum siap. Instal runtime Pango/GTK untuk WeasyPrint terlebih dahulu.',
+        )
+        return redirect('bookings:detail_booking', pk=booking.id)
+
+    response = HttpResponse(pdf, content_type='application/pdf')
     response['Content-Disposition'] = f'inline; filename="{filename}"'
-    
-    template = get_template('bookings/invoice_pdf.html')
-    html = template.render(context)
-    
-    pisa_status = pisa.CreatePDF(html, dest=response)
-    if pisa_status.err: return HttpResponse('Terjadi kesalahan saat mencetak PDF.')
     return response
 
 
@@ -606,7 +672,9 @@ def booking_calendar(request):
     end_date = date(target_year, target_month, num_days)
     
     # 4. Ambil semua Kamar
-    rooms = Room.objects.filter(hotel=hotel).select_related('category').order_by('room_number')
+    rooms = Room.objects.filter(hotel=hotel).select_related('category').order_by(
+        'category__name', 'room_number'
+    )
     
     # 5. Ambil data Booking yang overlap di bulan ini (Kecuali yang Batal)
     # Catatan: Kita ikutkan yang statusnya 'CHECKED_OUT' agar history bulan lalu tetap merah
@@ -643,7 +711,13 @@ def booking_calendar(request):
                         
             # Format tanggal string (YYYY-MM-DD) untuk melempar data jika cell di-klik
             date_str = curr_date.strftime('%Y-%m-%d')
-            room_days.append({'day': d, 'status': status, 'date_str': date_str})
+            room_days.append({
+                'day': d,
+                'status': status,
+                'date_str': date_str,
+                'weekday_label': ('Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min')[curr_date.weekday()],
+                'is_today': curr_date == today,
+            })
             
         room_grid.append({
             'room': room,
@@ -656,6 +730,7 @@ def booking_calendar(request):
     context = {
         'room_grid': room_grid,
         'days_range': days_range,
+        'num_days': num_days,
         'month_name': indo_months[target_month],
         'year': target_year,
         'prev_month': prev_month,
@@ -745,6 +820,9 @@ def monthly_report(request):
             'room_rev': day_room_rev,
             'addon_rev': day_addon_rev,
             'total_rev': day_total_rev,
+            'room_rev_rupiah': format_rupiah(day_room_rev),
+            'addon_rev_rupiah': format_rupiah(day_addon_rev),
+            'total_rev_rupiah': format_rupiah(day_total_rev),
         })
 
     # 1. Total Pendapatan Bulan Ini
@@ -761,7 +839,7 @@ def monthly_report(request):
         monthly_adr = 0
 
     # 4. Hitung Occupancy per Kategori Kamar
-    categories = RoomCategory.objects.filter(hotel=hotel)
+    categories = RoomCategory.objects.filter(hotel=hotel).order_by('name')
     category_stats = []
     for cat in categories:
         cat_rooms_count = Room.objects.filter(category=cat).count()
@@ -790,8 +868,10 @@ def monthly_report(request):
         'prev_month': prev_month, 'prev_year': prev_year,
         'next_month': next_month, 'next_year': next_year,
         'total_revenue': total_monthly_revenue,
+        'total_revenue_rupiah': format_rupiah(total_monthly_revenue),
         'occupancy_rate': monthly_occupancy_rate,
         'adr': monthly_adr,
+        'adr_rupiah': format_rupiah(monthly_adr),
         'category_stats': category_stats,
         'daily_report': daily_report,
     }

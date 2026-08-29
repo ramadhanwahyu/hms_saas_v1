@@ -1,157 +1,102 @@
 {% extends 'base.html' %}
-{% block title %}Kalender Reservasi{% endblock %}
-{% block page_title %}Kalender Reservasi Kamar{% endblock %}
+
+{% block title %}Kalender Booking - Sohib Hotel{% endblock %}
+{% block page_title %}Kalender Booking{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
-
-<style>
-    /* CSS Khusus untuk Kalender agar rapi, responsif, dan muat di layar */
-    .calendar-card {
-        background: #fff;
-        border-radius: 8px;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-        padding: 25px;
-        margin-bottom: 20px;
-    }
-    .calendar-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 20px;
-        padding-bottom: 15px;
-        border-bottom: 2px solid #e2e8f0;
-    }
-    .calendar-wrapper {
-        width: 100%;
-        overflow-x: auto;
-        /* Kotak pembatas agar ujung tabel rapi dan tidak jebol ke kanan layar */
-        border: 1px solid #cbd5e1; 
-        border-radius: 6px;
-        /* Styling scrollbar untuk browser modern */
-        scrollbar-width: thin;
-        scrollbar-color: #94a3b8 #f1f5f9;
-    }
-    .calendar-table {
-        width: 100%;
-        border-collapse: collapse;
-        table-layout: fixed; /* PENTING: Memaksa 31 kolom berbagi lebar yang sama */
-        min-width: 800px; /* Turunkan batas minimum agar lebih ramah layar */
-    }
-    .calendar-table th, .calendar-table td {
-        border: 1px solid #e2e8f0;
-        padding: 0; /* Padding dihilangkan agar link bisa ditekan full 1 kotak */
-        text-align: center;
-    }
-    .col-kamar {
-        width: 130px; /* Lebar pasti untuk kolom kamar di kiri */
-        position: sticky;
-        left: 0;
-        background-color: #f8fafc;
-        z-index: 2;
-        text-align: left !important;
-        padding: 10px !important;
-        /* Bayangan halus penanda batas saat ditimpa kolom tanggal yang discroll */
-        box-shadow: 3px 0 5px -2px rgba(0,0,0,0.1); 
-    }
-    .col-tanggal {
-        background-color: #f1f5f9;
-        padding: 10px 0 !important;
-        font-size: 0.85rem;
-        color: #475569;
-        font-weight: 600;
-    }
-    .cell-kosong {
-        background-color: #d1fae5;
-        transition: background-color 0.2s;
-    }
-    .cell-kosong:hover {
-        background-color: #6ee7b7; /* Efek hover yang lebih jelas saat mouse diarahkan */
-        cursor: pointer;
-    }
-    .cell-terisi {
-        background-color: #fca5a5;
-    }
-    .link-booking {
-        display: block;
-        width: 100%;
-        height: 35px; /* Ketinggian kotak kalender */
-        text-decoration: none;
-    }
-    .info-kamar {
-        font-weight: bold;
-        color: #0f172a;
-        display: block;
-        font-size: 0.95rem;
-    }
-    .info-kategori {
-        font-size: 0.75rem;
-        color: #64748b;
-    }
-</style>
-
-<div class="calendar-card">
-    
-    <!-- HEADER NAVIGASI BULAN -->
-    <div class="calendar-header">
-        <a href="{% url 'bookings:booking_calendar' %}?month={{ prev_month }}&year={{ prev_year }}" class="btn-primary" style="background-color: #64748b; text-decoration: none; padding: 10px 20px;">
-            &laquo; Bulan Sebelumnya
-        </a>
-        
-        <h2 style="color: #0f172a; margin: 0;">{{ month_name }} {{ year }}</h2>
-        
-        <a href="{% url 'bookings:booking_calendar' %}?month={{ next_month }}&year={{ next_year }}" class="btn-primary" style="background-color: #64748b; text-decoration: none; padding: 10px 20px;">
-            Bulan Berikutnya &raquo;
-        </a>
-    </div>
-
-    <!-- TABEL KALENDER -->
-    <div class="calendar-wrapper">
-        <table class="calendar-table">
-            <thead>
-                <tr>
-                    <th class="col-kamar" style="z-index: 3;">Kamar / Tanggal</th>
-                    <!-- Looping Angka Tanggal (1-31) -->
-                    {% for day in days_range %}
-                    <th class="col-tanggal">{{ day }}</th>
-                    {% endfor %}
-                </tr>
-            </thead>
-            <tbody>
-                {% for data in room_grid %}
-                <tr>
-                    <td class="col-kamar">
-                        <span class="info-kamar">{{ data.room.room_number }}</span>
-                        <span class="info-kategori">{{ data.room.category.name }}</span>
-                    </td>
-                    
-                    {% for d in data.days %}
-                        {% if d.status == 'green' %}
-                            <td class="cell-kosong">
-                                <a href="{% url 'bookings:add_booking' %}?room_id={{ data.room.id }}&check_in_date={{ d.date_str }}" class="link-booking" title="Pesan Kamar {{ data.room.room_number }} untuk tanggal {{ d.date_str }}"></a>
-                            </td>
-                        {% else %}
-                            <td class="cell-terisi">
-                                <div style="width: 100%; height: 35px;"></div>
-                            </td>
-                        {% endif %}
-                    {% endfor %}
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-
-    <!-- KETERANGAN WARNA (LEGEND) -->
-    <div style="margin-top: 25px; display: flex; gap: 25px; font-size: 0.9rem; color: #475569;">
-        <div style="display: flex; align-items: center; gap: 10px;">
-            <div style="width: 18px; height: 18px; background-color: #d1fae5; border-radius: 4px; border: 1px solid #10b981;"></div>
-            <span><b>Tersedia</b> (Klik kotak untuk langsung mem-booking)</span>
+<div class="booking-calendar-page">
+    <section class="booking-calendar-intro">
+        <div>
+            <p class="booking-calendar-eyebrow">Ketersediaan kamar</p>
+            <h2>Kalender booking</h2>
+            <p>Pantau reservasi per kamar. Klik slot tersedia untuk membuat booking baru.</p>
         </div>
-        <div style="display: flex; align-items: center; gap: 10px;">
-            <div style="width: 18px; height: 18px; background-color: #fca5a5; border-radius: 4px; border: 1px solid #ef4444;"></div>
-            <span><b>Sudah Dipesan / Dihuni</b></span>
-        </div>
-    </div>
+        <a href="{% url 'bookings:add_booking' %}" class="btn-primary booking-calendar-add">+ Booking baru</a>
+    </section>
 
+    <section class="booking-calendar-period" aria-label="Pilih bulan kalender">
+        <a href="{% url 'bookings:booking_calendar' %}?month={{ prev_month }}&amp;year={{ prev_year }}" class="booking-calendar-nav" aria-label="Bulan sebelumnya">&larr;<span>Bulan lalu</span></a>
+        <div class="booking-calendar-current"><span>Periode kalender</span><strong>{{ month_name }} {{ year }}</strong></div>
+        <a href="{% url 'bookings:booking_calendar' %}?month={{ next_month }}&amp;year={{ next_year }}" class="booking-calendar-nav booking-calendar-next" aria-label="Bulan berikutnya"><span>Bulan depan</span>&rarr;</a>
+    </section>
+
+    <section class="card booking-calendar-card">
+        <div class="booking-calendar-card-header">
+            <div>
+                <h3>Jadwal kamar</h3>
+                <p>Geser ke samping untuk melihat seluruh tanggal.</p>
+            </div>
+            <div class="booking-calendar-legend" aria-label="Keterangan status"><span><i class="calendar-legend-available"></i>Tersedia <small>Klik untuk booking</small></span><span><i class="calendar-legend-booked"></i>Terisi</span></div>
+        </div>
+
+        <div class="booking-calendar-top-scroll" data-calendar-top-scroll aria-label="Geser kalender ke samping"><div data-calendar-scroll-width></div></div>
+        <div class="booking-calendar-table-wrap" data-calendar-focus>
+            <table class="booking-calendar-table">
+                <tbody>
+                    {% for data in room_grid %}
+                        {% ifchanged data.room.category_id %}
+                            <tr class="booking-calendar-category-divider">
+                                <th scope="rowgroup" class="booking-calendar-category-name"><span>Kategori</span><strong>{{ data.room.category.name }}</strong></th>
+                                {% for d in data.days %}
+                                    <td class="booking-calendar-category-day {% if d.is_today %}is-today{% endif %}"><span>{{ d.day }}</span></td>
+                                {% endfor %}
+                            </tr>
+                        {% endifchanged %}
+                        <tr>
+                            <th scope="row" class="booking-calendar-room-cell"><strong>{{ data.room.room_number }}</strong><span>{{ data.room.category.name }}</span></th>
+                            {% for d in data.days %}
+                                <td class="booking-calendar-slot-cell {% if d.is_today %}is-today{% endif %}">
+                                    {% if d.status == 'green' %}
+                                        <a href="{% url 'bookings:add_booking' %}?room_id={{ data.room.id }}&amp;check_in_date={{ d.date_str }}" class="booking-calendar-slot booking-calendar-available" aria-label="Booking kamar {{ data.room.room_number }} pada {{ d.date_str }}" title="Booking kamar {{ data.room.room_number }} pada {{ d.date_str }}"></a>
+                                    {% else %}
+                                        <span class="booking-calendar-slot booking-calendar-booked" title="Kamar {{ data.room.room_number }} sudah terisi"></span>
+                                    {% endif %}
+                                </td>
+                            {% endfor %}
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="{{ num_days|add:1 }}" class="booking-calendar-empty"><strong>Belum ada kamar untuk ditampilkan.</strong><span>Tambahkan kamar terlebih dahulu dari menu Kamar.</span></td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const calendarWrap = document.querySelector('[data-calendar-focus]');
+        const topScroll = document.querySelector('[data-calendar-top-scroll]');
+        const scrollWidth = document.querySelector('[data-calendar-scroll-width]');
+        const calendarTable = calendarWrap && calendarWrap.querySelector('.booking-calendar-table');
+        const todayCell = calendarWrap && calendarWrap.querySelector('.booking-calendar-category-day.is-today');
+
+        if (calendarWrap && topScroll && scrollWidth && calendarTable) {
+            scrollWidth.style.width = calendarTable.scrollWidth + 'px';
+            let syncing = false;
+            topScroll.addEventListener('scroll', function () {
+                if (!syncing) {
+                    syncing = true;
+                    calendarWrap.scrollLeft = topScroll.scrollLeft;
+                    syncing = false;
+                }
+            });
+            calendarWrap.addEventListener('scroll', function () {
+                if (!syncing) {
+                    syncing = true;
+                    topScroll.scrollLeft = calendarWrap.scrollLeft;
+                    syncing = false;
+                }
+            });
+        }
+
+        if (calendarWrap && todayCell) {
+            const roomColumnWidth = calendarWrap.querySelector('.booking-calendar-category-name').offsetWidth;
+            const targetPosition = todayCell.offsetLeft - roomColumnWidth - (calendarWrap.clientWidth * .42);
+            calendarWrap.scrollLeft = Math.max(0, targetPosition);
+            if (topScroll) topScroll.scrollLeft = calendarWrap.scrollLeft;
+        }
+    });
+</script>
 {% endblock %}

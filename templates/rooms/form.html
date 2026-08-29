@@ -1,50 +1,29 @@
 {% extends 'base.html' %}
 
-{% block title %}{{ action }} Kamar{% endblock %}
-{% block page_title %}{{ action }} Data Kamar{% endblock %}
+{% block title %}{{ action }} Kamar - Sohib Hotel{% endblock %}
+{% block page_title %}{{ action }} Kamar{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
-<div class="card" style="max-width: 600px;">
+<div class="room-form-page">
+    <section class="room-form-intro">
+        <div><p class="rooms-list-eyebrow">Inventaris hotel</p><h2>{{ action }} kamar fisik</h2><p>Hubungkan nomor kamar dengan kategori dan status operasionalnya.</p></div>
+        <a href="{% url 'rooms:room_list' %}" class="button-secondary">Kembali</a>
+    </section>
 
-    {% if messages %}
-        {% for message in messages %}
-            <div style="background-color: #fee2e2; color: #ef4444; padding: 12px; margin-bottom: 15px; border-radius: 6px;">
-                {{ message }}
-            </div>
-        {% endfor %}
-    {% endif %}
+    <section class="card room-form-card">
+        {% if messages %}
+            {% for message in messages %}<div class="rooms-list-alert rooms-list-alert-error">{{ message }}</div>{% endfor %}
+        {% endif %}
 
-    <form method="POST">
-        {% csrf_token %}
-        <div class="form-group" style="margin-bottom: 15px;">
-            <label>Nomor Kamar (Unik)</label>
-            <input type="text" name="room_number" class="form-control" value="{{ room.room_number|default:'' }}" required placeholder="Contoh: 101, 102A, dll">
-        </div>
-        
-        <div class="form-group" style="margin-bottom: 15px;">
-            <label>Kategori Kamar</label>
-            <select name="category_id" class="form-control" required>
-                <option value="">-- Pilih Kategori --</option>
-                {% for cat in categories %}
-                    <option value="{{ cat.id }}" {% if room.category.id == cat.id %}selected{% endif %}>
-                        {{ cat.name }} (Rp {{ cat.base_price|floatformat:0 }})
-                    </option>
-                {% endfor %}
-            </select>
-        </div>
+        <form method="post" class="room-form">
+            {% csrf_token %}
+            <section class="room-form-section"><p class="room-form-section-label">Identitas kamar</p><div class="room-form-grid"><div class="form-group"><label for="room-number">Nomor kamar</label><input id="room-number" type="text" name="room_number" class="form-control" value="{{ room.room_number|default:'' }}" required placeholder="Contoh: 101 atau 102A"><small>Nomor harus unik dalam hotel ini.</small></div><div class="form-group"><label for="room-category">Kategori kamar</label><select id="room-category" name="category_id" class="form-control" required><option value="">Pilih kategori</option>{% for cat in categories %}<option value="{{ cat.id }}" {% if room.category.id == cat.id %}selected{% endif %}>{{ cat.name }} &middot; Rp {{ cat.base_price_rupiah }}</option>{% endfor %}</select><small><a href="{% url 'rooms:category_list' %}">Kelola kategori kamar</a> jika belum tersedia.</small></div></div></section>
 
-        <div class="form-group" style="margin-bottom: 25px;">
-            <label>Status Kebersihan / Operasional</label>
-            <select name="operational_status" class="form-control" required>
-                {% for key, value in status_choices %}
-                    <option value="{{ key }}" {% if room.operational_status == key %}selected{% endif %}>{{ value }}</option>
-                {% endfor %}
-            </select>
-            <small style="color: #64748b; margin-top: 5px; display: block;">Jika status diubah ke Dirty/Maintenance, maka di Dashboard kamar ini akan berwarna kuning dan tidak bisa dipesan untuk walk-in cepat.</small>
-        </div>
+            <section class="room-form-section room-form-status-section"><p class="room-form-section-label">Kesiapan operasional</p><div class="form-group"><label for="room-status">Status kamar</label><select id="room-status" name="operational_status" class="form-control" required>{% for key, value in status_choices %}<option value="{{ key }}" {% if room.operational_status == key %}selected{% endif %}>{{ value }}</option>{% endfor %}</select><small>Status Dirty atau Maintenance membuat kamar tidak tersedia untuk booking baru dari dashboard.</small></div></section>
 
-        <button type="submit" class="btn-primary">Simpan Kamar</button>
-        <a href="{% url 'rooms:room_list' %}" style="margin-left: 15px; color: #64748b; text-decoration: none;">Batal</a>
-    </form>
+            <div class="room-form-actions"><a href="{% url 'rooms:room_list' %}" class="room-form-cancel">Batal</a><button type="submit" class="btn-primary">Simpan kamar</button></div>
+        </form>
+    </section>
 </div>
 {% endblock %}

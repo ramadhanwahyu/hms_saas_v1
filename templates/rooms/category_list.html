@@ -1,57 +1,37 @@
 {% extends 'base.html' %}
-{% block title %}Kategori Kamar - HMS SaaS{% endblock %}
-{% block page_title %}Manajemen Kategori Kamar{% endblock %}
+
+{% block title %}Kategori Kamar - Sohib Hotel{% endblock %}
+{% block page_title %}Kategori Kamar{% endblock %}
+{% block page_header %}{% endblock %}
+
 {% block content %}
+<div class="category-list-page">
+    <section class="category-list-intro">
+        <div>
+            <p class="category-list-eyebrow">Konfigurasi kamar</p>
+            <h2>Manajemen kategori kamar</h2>
+            <p>Atur tipe kamar, tarif dasar, dan kapasitas sebelum digunakan pada kamar fisik.</p>
+        </div>
+        <div class="category-list-actions"><a href="{% url 'rooms:room_list' %}" class="button-secondary">Kembali ke kamar</a><a href="{% url 'rooms:category_add' %}" class="btn-primary">+ Tambah kategori</a></div>
+    </section>
 
-<!-- Penulisan notifikasi yang ramah VS Code -->
-{% if messages %}
-    {% for message in messages %}
-        {% if message.tags == 'error' %}
-            <div style="background-color: #fee2e2; color: #ef4444; padding: 12px; margin-bottom: 15px; border-radius: 6px;">
-                {{ message }}
-            </div>
-        {% else %}
-            <div style="background-color: #d1fae5; color: #065f46; padding: 12px; margin-bottom: 15px; border-radius: 6px;">
-                {{ message }}
-            </div>
-        {% endif %}
-    {% endfor %}
-{% endif %}
+    {% if messages %}
+        {% for message in messages %}
+            <div class="rooms-list-alert {% if message.tags == 'error' %}rooms-list-alert-error{% else %}rooms-list-alert-success{% endif %}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
 
-<div class="card">
-    <div class="toolbar" style="display: flex; gap: 10px;">
-        <!-- Tombol kembali ke Kamar Fisik (Diubah arah panahnya) -->
-        <a href="{% url 'rooms:room_list' %}" class="btn-primary" style="background-color: #64748b; text-decoration: none;">&larr; Kembali ke Daftar Kamar</a>
-        
-        <a href="{% url 'rooms:category_add' %}" class="btn-primary" style="text-decoration: none;">+ Tambah Kategori Baru</a>
-    </div>
-
-    <table class="data-table">
-        <thead>
-            <tr>
-                <th>Nama Kategori</th>
-                <th>Harga Dasar/Malam</th>
-                <th>Kapasitas</th>
-                <th>Total Kamar Fisik</th>
-                <th style="text-align: center;">Aksi</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for cat in categories %}
-            <tr>
-                <td><b>{{ cat.name }}</b></td>
-                <td>Rp {{ cat.base_price|floatformat:0 }}</td>
-                <td>{{ cat.capacity }} Orang</td>
-                <td>{{ cat.rooms.count }} Kamar</td>
-                <td style="text-align: center; display: flex; gap: 5px; justify-content: center;">
-                    <a href="{% url 'rooms:category_edit' cat.id %}" class="btn-sm btn-warning">Edit</a>
-                    <a href="{% url 'rooms:category_delete' cat.id %}" class="btn-sm btn-danger">Hapus</a>
-                </td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="5" style="text-align:center; padding: 20px;">Belum ada kategori kamar.</td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
+    <section class="category-card-grid">
+        {% for cat in categories %}
+            <article class="card category-management-card">
+                <div class="category-card-top"><div><p class="category-card-kicker">Kategori kamar</p><h3>{{ cat.name }}</h3></div><span class="category-room-count">{{ cat.room_count }} kamar</span></div>
+                {% if cat.description %}<p class="category-description">{{ cat.description }}</p>{% else %}<p class="category-description category-description-empty">Belum ada deskripsi atau fasilitas untuk kategori ini.</p>{% endif %}
+                <div class="category-stat-grid"><div><span>Tarif dasar / malam</span><strong>Rp {{ cat.base_price_rupiah }}</strong></div><div><span>Kapasitas</span><strong>{{ cat.capacity }} orang</strong></div></div>
+                <div class="category-card-actions"><a href="{% url 'rooms:category_edit' cat.id %}" class="category-edit-link">Edit kategori</a><a href="{% url 'rooms:category_delete' cat.id %}" class="category-delete-link">Hapus</a></div>
+            </article>
+        {% empty %}
+            <article class="card category-list-empty"><strong>Belum ada kategori kamar.</strong><span>Buat kategori pertama sebelum menambahkan kamar fisik.</span><a href="{% url 'rooms:category_add' %}" class="btn-primary">+ Tambah kategori</a></article>
+        {% endfor %}
+    </section>
 </div>
 {% endblock %}

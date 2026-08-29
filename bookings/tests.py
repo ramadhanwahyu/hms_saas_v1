@@ -1,5 +1,4 @@
 from decimal import Decimal
-
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
@@ -134,6 +133,61 @@ class AddBookingValidationTests(TestCase):
         self.assertContains(response, 'value="450.000"')
         self.assertContains(response, 'Check-in tamu')
 
+    def test_thermal_invoice_displays_rupiah_format(self):
+        booking = self.create_booking('CONFIRMED')
+        booking.total_amount = Decimal('450000')
+        booking.save(update_fields=['total_amount'])
+        BookingItem.objects.create(
+            booking=booking,
+            room_category=self.category,
+            room=self.room,
+            price_per_night=Decimal('450000'),
+        )
+
+        response = self.client.get(reverse('bookings:invoice_thermal', args=[booking.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Rp 450.000')
+        self.assertNotContains(response, 'BUKTI RESERVASI')
+
+    def test_pdf_invoice_is_generated_for_booking(self):
+        booking = self.create_booking('CONFIRMED')
+        booking.total_amount = Decimal('450000')
+        booking.save(update_fields=['total_amount'])
+        BookingItem.objects.create(
+            booking=booking,
+            room_category=self.category,
+            room=self.room,
+            price_per_night=Decimal('450000'),
+        )
+
+        response = self.client.get(reverse('bookings:invoice_pdf', args=[booking.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/pdf')
+        self.assertTrue(response.content.startswith(b'%PDF'))
+
+    def test_monthly_report_displays_formatted_rupiah_values(self):
+        employee = self.user.employee
+        employee.role = 'MANAGER'
+        employee.save(update_fields=['role'])
+        booking = self.create_booking('CONFIRMED')
+        BookingItem.objects.create(
+            booking=booking,
+            room_category=self.category,
+            room=self.room,
+            price_per_night=Decimal('250000'),
+        )
+
+        response = self.client.get(
+            reverse('bookings:monthly_report'),
+            {'month': 9, 'year': 2026},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Laporan bulanan')
+        self.assertContains(response, 'Rp 500.000')
+
     def test_creates_complete_booking_with_decimal_total(self):
         response = self.client.post(self.url, self.payload(**{
             'addon_name_0[]': ['Breakfast'],
@@ -202,6 +256,29 @@ class AddBookingValidationTests(TestCase):
         self.assertRedirects(response, reverse('dashboard:staff_list'))
         staff_user.refresh_from_db()
         self.assertFalse(staff_user.is_active)
+
+    def test_staff_pages_use_redesigned_layout(self):
+        manager_user = User.objects.create_user(username='manager-layout', password='password123')
+        Employee.objects.create(user=manager_user, hotel=self.hotel, role='MANAGER')
+        self.client.force_login(manager_user)
+
+        list_response = self.client.get(reverse('dashboard:staff_list'))
+        self.assertEqual(list_response.status_code, 200)
+        self.assertContains(list_response, 'staff-list-card')
+        self.assertContains(list_response, 'staff-table')
+
+        add_response = self.client.get(reverse('dashboard:staff_add'))
+        self.assertEqual(add_response.status_code, 200)
+        self.assertContains(add_response, 'staff-form-section-label')
+        self.assertContains(add_response, 'id="staff-role"')
+
+    def test_profile_page_uses_full_name_label(self):
+        response = self.client.get(reverse('dashboard:profile'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Nama Lengkap')
+        self.assertContains(response, 'profile-access-summary')
+        self.assertContains(response, 'profile-password-form')
 
     def create_charge_booking(self, total=Decimal('100000')):
         guest = Guest.objects.create(hotel=self.hotel, first_name='Payment Test', phone=f'09{Booking.objects.count()}')
@@ -295,7 +372,98 @@ class AddBookingValidationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         dirty_data = next(row for row in response.context['room_grid'] if row['room'].id == dirty_room.id)
         self.assertTrue(all(day['status'] == 'green' for day in dirty_data['days']))
-        self.assertContains(response, f'?room_id={dirty_room.id}&check_in_date=')
+        self.assertEqual(dirty_data['days'][0]['weekday_label'], 'Sel')
+        self.assertContains(response, f'?room_id={dirty_room.id}&amp;check_in_date=')
+        self.assertContains(response, 'booking-calendar-table')
+        self.assertContains(response, 'booking-calendar-category-divider')
+        self.assertContains(response, 'data-calendar-focus')
+        self.assertContains(response, 'data-calendar-top-scroll')
+
+    def test_room_lists_order_by_category_then_room_number(self):
+        deluxe = RoomCategory.objects.create(
+            hotel=self.hotel, name='Deluxe', base_price=Decimal('350000'), capacity=2
+        )
+        deluxe_room = Room.objects.create(hotel=self.hotel, category=deluxe, room_number='201')
+        standard_room = Room.objects.create(hotel=self.hotel, category=self.category, room_number='102')
+        expected_room_numbers = ['201', '101', '102']
+
+        room_list_response = self.client.get(reverse('rooms:room_list'))
+        self.assertEqual(
+            [room.room_number for room in room_list_response.context['rooms']],
+            expected_room_numbers,
+        )
+        self.assertEqual(
+            [group['category'].name for group in room_list_response.context['room_groups']],
+            ['Deluxe', 'Standard'],
+        )
+        self.assertEqual(
+            [room.room_number for room in room_list_response.context['room_groups'][1]['rooms']],
+            ['101', '102'],
+        )
+        self.assertContains(room_list_response, 'Tarif dasar Rp 250.000')
+
+        category_list_response = self.client.get(reverse('rooms:category_list'))
+        self.assertContains(category_list_response, 'Rp 250.000')
+        self.assertContains(category_list_response, 'Rp 350.000')
+
+        add_response = self.client.get(reverse('bookings:add_booking'))
+        self.assertEqual(
+            [room.room_number for room in add_response.context['available_rooms']],
+            expected_room_numbers,
+        )
+
+        calendar_response = self.client.get(
+            reverse('bookings:booking_calendar'), {'year': 2026, 'month': 9}
+        )
+        self.assertEqual(
+            [row['room'].room_number for row in calendar_response.context['room_grid']],
+            expected_room_numbers,
+        )
+
+        dashboard_response = self.client.get(reverse('dashboard:dashboard'))
+        self.assertEqual(
+            [room['number'] for room in dashboard_response.context['room_grid']],
+            expected_room_numbers,
+        )
+
+        booking = self.create_booking('CONFIRMED')
+        BookingItem.objects.create(
+            booking=booking, room_category=self.category, room=standard_room,
+            price_per_night=Decimal('250000'),
+        )
+        BookingItem.objects.create(
+            booking=booking, room_category=deluxe, room=deluxe_room,
+            price_per_night=Decimal('350000'),
+        )
+        booking_list_response = self.client.get(reverse('bookings:booking_list'))
+        displayed_booking = next(
+            item for item in booking_list_response.context['page_obj'].object_list
+            if item.pk == booking.pk
+        )
+        self.assertEqual(
+            [item.room.room_number for item in displayed_booking.items.all()], ['201', '102']
+        )
+
+        detail_response = self.client.get(reverse('bookings:detail_booking', args=[booking.id]))
+        self.assertEqual(
+            [item['item'].room.room_number for item in detail_response.context['enhanced_items']],
+            ['201', '102'],
+        )
+
+    def test_category_form_uses_rupiah_display_input(self):
+        response = self.client.get(reverse('rooms:category_edit', args=[self.category.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="base-price-display"')
+        self.assertContains(response, 'inputmode="numeric"')
+        self.assertContains(response, 'id="base-price-value"')
+
+    def test_room_form_displays_formatted_category_prices(self):
+        response = self.client.get(reverse('rooms:room_add'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Rp 250.000')
+        self.assertContains(response, 'room-form-section-label')
 
     def test_category_with_booking_history_cannot_be_deleted(self):
         historical_category = RoomCategory.objects.create(

@@ -2,94 +2,74 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Struk - {{ booking.booking_reference }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Struk · {{ booking.booking_reference }}</title>
     <style>
-        body {
-            font-family: 'Courier New', Courier, monospace;
-            font-size: 12px;
-            color: #000;
-            width: 80mm; /* Lebar standar printer thermal */
-            margin: 0 auto;
-            padding: 10px;
-        }
-        .text-center { text-align: center; }
-        .text-right { text-align: right; }
-        .divider { border-bottom: 1px dashed #000; margin: 10px 0; }
-        table { width: 100%; border-collapse: collapse; }
-        td { vertical-align: top; }
-        
-        /* Hilangkan margin default dari browser saat dicetak */
-        @media print {
-            @page { margin: 0; }
-            body { margin: 10px; }
-        }
+        @page { size: 80mm auto; margin: 0; }
+        * { box-sizing: border-box; }
+        body { width: 80mm; margin: 0 auto; padding: 5mm; color: #172033; background: #edf1f5; font-family: "Courier New", Courier, monospace; font-size: 11px; line-height: 1.45; }
+        .receipt { padding: 4mm; background: #fff; }
+        .receipt-header { padding-bottom: 3mm; border-bottom: 1px dashed #778093; text-align: center; }
+        .hotel-name { margin: 0; font-size: 17px; line-height: 1.2; letter-spacing: -.4px; }
+        .hotel-detail, .receipt-footer { margin: 1.5mm 0 0; color: #5c6575; font-size: 9px; }
+        .receipt-meta { width: 100%; margin: 3mm 0; border-collapse: collapse; font-size: 9px; }
+        .receipt-meta td { padding: .4mm 0; vertical-align: top; }
+        .receipt-meta td:last-child { text-align: right; font-weight: 700; }
+        .divider { border-top: 1px dashed #778093; }
+        .items { margin: 3mm 0; }
+        .item { padding: 2mm 0; border-bottom: 1px solid #e4e8ed; }
+        .item:last-child { border-bottom: 0; }
+        .item-title { display: flex; justify-content: space-between; gap: 2mm; font-weight: 700; }
+        .item-room { color: #5c6575; font-size: 9px; font-weight: 400; }
+        .item-detail { margin-top: .7mm; color: #5c6575; font-size: 9px; }
+        .addon { margin: 1.5mm 0 0 2.5mm; padding-left: 2mm; border-left: 1px solid #cbd3de; }
+        .summary { width: 100%; margin: 3mm 0; border-collapse: collapse; }
+        .summary td { padding: .8mm 0; }
+        .summary td:last-child { text-align: right; font-weight: 700; }
+        .summary .total td { padding-top: 2mm; border-top: 1px solid #172033; font-size: 13px; font-weight: 700; }
+        .summary .balance td { font-weight: 700; }
+        .receipt-footer { padding-top: 3mm; border-top: 1px dashed #778093; text-align: center; }
+        .receipt-footer strong { display: block; color: #172033; font-size: 10px; }
+        @media print { body { width: 80mm; padding: 0; background: #fff; } .receipt { padding: 4mm; } }
     </style>
 </head>
 <body onload="window.print();">
-    <div class="text-center">
-        <h2 style="margin: 0; font-size: 16px;">{{ hotel.name }}</h2>
-        <p style="margin: 5px 0;">{{ hotel.address }}<br>Telp: {{ hotel.phone }}</p>
-    </div>
-    
-    <div class="divider"></div>
-    
-    <table>
-        <tr><td>No:</td><td class="text-right">{{ booking.booking_reference }}</td></tr>
-        <tr><td>Tgl:</td><td class="text-right">{{ tanggal_cetak|date:"d/m/Y H:i" }}</td></tr>
-        <tr><td>Ksr:</td><td class="text-right">{{ request.user.username }}</td></tr>
-        <tr><td>Tmu:</td><td class="text-right">{{ booking.guest.first_name }}</td></tr>
-    </table>
+    <main class="receipt">
+        <header class="receipt-header">
+            <h1 class="hotel-name">{{ hotel.name }}</h1>
+            <p class="hotel-detail">{{ hotel.address }}<br>Telp. {{ hotel.phone }}</p>
+        </header>
 
-    <div class="divider"></div>
-    
-    <p style="margin: 5px 0;">C-in : {{ booking.check_in_date|date:"d/m/y" }}<br>C-out: {{ booking.check_out_date|date:"d/m/y" }}</p>
-    
-    <div class="divider"></div>
+        <table class="receipt-meta" aria-label="Informasi struk">
+            <tr><td>Ref.</td><td>{{ booking.booking_reference }}</td></tr>
+            <tr><td>Tanggal</td><td>{{ tanggal_cetak|date:"d/m/Y H:i" }}</td></tr>
+            <tr><td>Kasir</td><td>{{ request.user.username }}</td></tr>
+            <tr><td>Tamu</td><td>{{ booking.guest.first_name }} {{ booking.guest.last_name|default:"" }}</td></tr>
+        </table>
 
-    <table style="margin-bottom: 10px;">
-        {% for e in enhanced_items %}
-        <tr>
-            <td colspan="2"><b>{{ e.item.room_category.name }} (No: {{ e.item.room.room_number|default:"-" }})</b></td>
-        </tr>
-        <tr>
-            <!-- Penjelasan rumusnya -->
-            <td style="padding-bottom: 5px; padding-left: 10px; font-size: 11px;">1 x {{ e.item.price_per_night|floatformat:0 }} x {{ duration }}mlm</td>
-            <td class="text-right" style="padding-bottom: 5px;">{{ e.subtotal|floatformat:0 }}</td>
-        </tr>
-            {% for a in e.addons %}
-            <tr>
-                <td colspan="2" style="padding-left: 10px; font-size: 10px; font-style: italic;">+ {{ a.addon.name }}</td>
-            </tr>
-            <tr>
-                <td style="padding-bottom: 5px; padding-left: 20px; font-size: 11px;">{{ a.addon.qty }} x {{ a.addon.price|floatformat:0 }} x {{ duration }}mlm</td>
-                <td class="text-right" style="padding-bottom: 5px;">{{ a.subtotal|floatformat:0 }}</td>
-            </tr>
+        <div class="divider"></div>
+        <section class="items" aria-label="Rincian biaya">
+            {% for e in enhanced_items %}
+                <div class="item">
+                    <div class="item-title"><span>{{ e.item.room_category.name }} <span class="item-room">· {{ e.item.room.room_number|default:"—" }}</span></span><span>Rp {{ e.subtotal_rupiah }}</span></div>
+                    <div class="item-detail">Rp {{ e.price_rupiah }} × {{ duration }} malam</div>
+                    {% for a in e.addons %}
+                        <div class="addon"><div class="item-title"><span>+ {{ a.addon.name }}</span><span>Rp {{ a.subtotal_rupiah }}</span></div><div class="item-detail">Rp {{ a.price_rupiah }} × {{ a.addon.qty }} × {{ duration }} malam</div></div>
+                    {% endfor %}
+                </div>
+            {% empty %}
+                <div class="item">Belum ada rincian kamar.</div>
             {% endfor %}
-        {% endfor %}
-    </table>
+        </section>
+        <div class="divider"></div>
 
-    <div class="divider"></div>
+        <table class="summary" aria-label="Ringkasan tagihan">
+            <tr class="total"><td>Total</td><td>Rp {{ booking_total_rupiah }}</td></tr>
+            <tr><td>Sudah dibayar</td><td>Rp {{ total_paid_rupiah }}</td></tr>
+            <tr class="balance"><td>{% if balance_due < 0 %}Kelebihan bayar{% else %}Sisa tagihan{% endif %}</td><td>Rp {{ balance_due_rupiah }}</td></tr>
+        </table>
 
-    <table>
-        <tr>
-            <td><b>TOTAL:</b></td>
-            <td class="text-right"><b>{{ booking.total_amount|floatformat:0 }}</b></td>
-        </tr>
-        <tr>
-            <td>DIBAYAR:</td>
-            <td class="text-right">{{ total_paid|floatformat:0 }}</td>
-        </tr>
-        <tr>
-            <td>SISA TAGIHAN:</td>
-            <td class="text-right">{{ balance_due|floatformat:0 }}</td>
-        </tr>
-    </table>
-
-    <div class="divider"></div>
-
-    <div class="text-center">
-        <p>Terima kasih atas kunjungan Anda!</p>
-        <p style="font-size: 10px;">Powered by HMS SaaS</p>
-    </div>
+        <footer class="receipt-footer"><strong>Terima kasih atas kunjungan Anda</strong><span>Simpan struk ini sebagai bukti transaksi.</span></footer>
+    </main>
 </body>
 </html>

@@ -1,70 +1,66 @@
 {% extends 'base.html' %}
 
-{% block title %}Manajemen Kamar - HMS SaaS{% endblock %}
-{% block page_title %}Daftar Kamar Fisik{% endblock %}
+{% block title %}Kamar - Sohib Hotel{% endblock %}
+{% block page_title %}Kamar{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
+<div class="rooms-list-page">
+    <section class="rooms-list-intro">
+        <div>
+            <p class="rooms-list-eyebrow">Inventaris hotel</p>
+            <h2>Daftar kamar fisik</h2>
+            <p>Kelola kesiapan dan detail kamar berdasarkan kategori.</p>
+        </div>
+        <div class="rooms-list-actions">
+            <a href="{% url 'rooms:category_list' %}" class="button-secondary">Kelola kategori</a>
+            <a href="{% url 'rooms:room_add' %}" class="btn-primary">+ Tambah kamar</a>
+        </div>
+    </section>
 
-<!-- Penulisan notifikasi yang ramah VS Code -->
-{% if messages %}
-    {% for message in messages %}
-        {% if message.tags == 'error' %}
-            <div style="background-color: #fee2e2; color: #ef4444; padding: 12px; margin-bottom: 15px; border-radius: 6px;">
-                {{ message }}
-            </div>
-        {% else %}
-            <div style="background-color: #d1fae5; color: #065f46; padding: 12px; margin-bottom: 15px; border-radius: 6px;">
-                {{ message }}
-            </div>
-        {% endif %}
-    {% endfor %}
-{% endif %}
+    {% if messages %}
+        {% for message in messages %}
+            <div class="rooms-list-alert {% if message.tags == 'error' %}rooms-list-alert-error{% else %}rooms-list-alert-success{% endif %}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
 
-<div class="card">
-    <div class="toolbar" style="display: flex; gap: 10px;">
-        <a href="{% url 'rooms:room_add' %}" class="btn-primary" style="text-decoration: none;">+ Tambah Kamar Fisik</a>
-        
-        <!-- Tombol baru menuju daftar kategori -->
-        <a href="{% url 'rooms:category_list' %}" class="btn-primary" style="background-color: #64748b; text-decoration: none;">Kelola Kategori Kamar &rarr;</a>
+    <div class="rooms-category-list">
+        {% for group in room_groups %}
+            <section class="card rooms-category-card">
+                <div class="rooms-category-header">
+                    <div>
+                        <p class="rooms-category-kicker">Kategori kamar</p>
+                        <h3>{{ group.category.name }}</h3>
+                    </div>
+                    <div class="rooms-category-meta"><span>{{ group.rooms|length }} kamar</span><small>Tarif dasar Rp {{ group.category.base_price_rupiah }}</small></div>
+                </div>
+                <div class="rooms-category-table-wrap">
+                    <table class="data-table rooms-category-table">
+                        <thead><tr><th>Nomor kamar</th><th>Kapasitas</th><th>Status operasional</th><th><span class="visually-hidden">Aksi</span></th></tr></thead>
+                        <tbody>
+                            {% for room in group.rooms %}
+                                <tr>
+                                    <td><strong class="rooms-room-number">{{ room.room_number }}</strong></td>
+                                    <td>{{ room.category.capacity }} <span class="rooms-table-muted">orang</span></td>
+                                    <td>
+                                        {% if room.operational_status == 'READY' %}
+                                            <span class="badge rooms-status-ready">{{ room.get_operational_status_display }}</span>
+                                        {% elif room.operational_status == 'DIRTY' %}
+                                            <span class="badge rooms-status-dirty">{{ room.get_operational_status_display }}</span>
+                                        {% else %}
+                                            <span class="badge rooms-status-maintenance">{{ room.get_operational_status_display }}</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="rooms-row-actions"><a href="{% url 'rooms:room_edit' room.id %}" class="rooms-edit-link">Edit</a><a href="{% url 'rooms:room_delete' room.id %}" class="rooms-delete-link">Hapus</a></td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        {% empty %}
+            <section class="card rooms-list-empty"><strong>Belum ada kamar fisik.</strong><span>Tambahkan kamar pertama untuk mulai mengelola operasional hotel.</span><a href="{% url 'rooms:room_add' %}" class="btn-primary">+ Tambah kamar</a></section>
+        {% endfor %}
     </div>
-
-    <table class="data-table">
-        <thead>
-            <tr>
-                <th>No. Kamar</th>
-                <th>Kategori</th>
-                <th>Harga Dasar</th>
-                <th>Kapasitas</th>
-                <th>Status Operasional</th>
-                <th style="text-align: center;">Aksi</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for room in rooms %}
-            <tr>
-                <td><b style="font-size: 1.2rem;">{{ room.room_number }}</b></td>
-                <td>{{ room.category.name }}</td>
-                <td>Rp {{ room.category.base_price|floatformat:0 }}</td>
-                <td>{{ room.category.capacity }} Orang</td>
-                <td>
-                    <!-- Penulisan badge status yang ramah VS Code -->
-                    {% if room.operational_status == 'READY' %}
-                        <span class="badge badge-confirmed">{{ room.get_operational_status_display }}</span>
-                    {% elif room.operational_status == 'DIRTY' %}
-                        <span class="badge badge-pending">{{ room.get_operational_status_display }}</span>
-                    {% else %}
-                        <span class="badge" style="background-color: #fef2f2; color: #ef4444;">{{ room.get_operational_status_display }}</span>
-                    {% endif %}
-                </td>
-                <td style="text-align: center; display: flex; gap: 5px; justify-content: center;">
-                    <a href="{% url 'rooms:room_edit' room.id %}" class="btn-sm btn-warning">Edit</a>
-                    <a href="{% url 'rooms:room_delete' room.id %}" class="btn-sm btn-danger">Hapus</a>
-                </td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="6" style="text-align:center; padding: 20px;">Belum ada data kamar fisik.</td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
 </div>
 {% endblock %}
