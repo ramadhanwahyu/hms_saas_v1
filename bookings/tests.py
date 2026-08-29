@@ -43,6 +43,9 @@ class AddBookingValidationTests(TestCase):
     def test_rejects_invalid_date_range_without_creating_booking(self):
         self.assert_booking_rejected(check_out_date='2026-09-10')
 
+    def test_rejects_check_in_before_operational_date(self):
+        self.assert_booking_rejected(check_in_date='2000-01-01', check_out_date='2000-01-02')
+
     def test_rejects_non_ready_room_without_creating_booking(self):
         self.room.operational_status = 'MAINTENANCE'
         self.room.save()
@@ -85,6 +88,51 @@ class AddBookingValidationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context['today'], '2026-10-15')
         self.assertEqual(response.context['selected_room'].id, self.room.id)
+
+    def test_edit_page_displays_total_in_rupiah_format(self):
+        booking = self.create_booking('PENDING')
+        booking.total_amount = Decimal('450000')
+        booking.save(update_fields=['total_amount'])
+
+        response = self.client.get(reverse('bookings:edit_booking', args=[booking.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Rp 450.000')
+
+    def test_booking_list_searches_and_displays_room_number(self):
+        booking = self.create_booking('PENDING')
+        booking.total_amount = Decimal('450000')
+        booking.save(update_fields=['total_amount'])
+        BookingItem.objects.create(
+            booking=booking,
+            room_category=self.category,
+            room=self.room,
+            price_per_night=Decimal('250000'),
+        )
+
+        response = self.client.get(reverse('bookings:booking_list'), {'q': self.room.room_number})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.room.room_number)
+        self.assertContains(response, 'Rp 450.000')
+
+    def test_detail_page_displays_booking_summary_in_rupiah(self):
+        booking = self.create_booking('CONFIRMED')
+        booking.total_amount = Decimal('450000')
+        booking.save(update_fields=['total_amount'])
+        BookingItem.objects.create(
+            booking=booking,
+            room_category=self.category,
+            room=self.room,
+            price_per_night=Decimal('225000'),
+        )
+
+        response = self.client.get(reverse('bookings:detail_booking', args=[booking.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Rp 450.000')
+        self.assertContains(response, 'value="450.000"')
+        self.assertContains(response, 'Check-in tamu')
 
     def test_creates_complete_booking_with_decimal_total(self):
         response = self.client.post(self.url, self.payload(**{
@@ -223,3 +271,61 @@ class AddBookingValidationTests(TestCase):
         self.assertRedirects(response, reverse('bookings:detail_booking', args=[booking.id]))
         self.assertEqual(Payment.objects.count(), 2)
         self.assertEqual(Payment.objects.filter(payment_type='REFUND').get().amount, Decimal('20000.00'))
+
+    def test_dashboard_counts_only_unoccupied_ready_rooms_as_available(self):
+        Room.objects.create(
+            hotel=self.hotel,
+            category=self.category,
+            room_number='102',
+            operational_status='MAINTENANCE',
+        )
+        response = self.client.get(reverse('dashboard:dashboard'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['available_rooms'], 1)
+        self.assertEqual(response.context['occupied_rooms'], 0)
+
+    def test_calendar_uses_booking_status_not_current_operational_status(self):
+        dirty_room = Room.objects.create(
+            hotel=self.hotel,
+            category=self.category,
+            room_number='102',
+            operational_status='DIRTY',
+        )
+        response = self.client.get(reverse('bookings:booking_calendar'), {'year': 2026, 'month': 9})
+        self.assertEqual(response.status_code, 200)
+        dirty_data = next(row for row in response.context['room_grid'] if row['room'].id == dirty_room.id)
+        self.assertTrue(all(day['status'] == 'green' for day in dirty_data['days']))
+        self.assertContains(response, f'?room_id={dirty_room.id}&check_in_date=')
+
+    def test_category_with_booking_history_cannot_be_deleted(self):
+        historical_category = RoomCategory.objects.create(
+            hotel=self.hotel, name='Historical', base_price=Decimal('300000'), capacity=2
+        )
+        booking = self.create_charge_booking()
+        BookingItem.objects.create(
+            booking=booking,
+            room_category=historical_category,
+            price_per_night=Decimal('300000'),
+        )
+        url = reverse('rooms:category_delete', args=[historical_category.id])
+
+        response = self.client.post(url)
+        self.assertRedirects(response, reverse('rooms:category_list'))
+        self.assertTrue(RoomCategory.objects.filter(id=historical_category.id).exists())
+
+    def test_superuser_without_employee_uses_platform_dashboard(self):
+        developer = User.objects.create_superuser(username='developer', password='password123', email='dev@example.com')
+        self.client.force_login(developer)
+
+        response = self.client.get(reverse('dashboard:dashboard'))
+        self.assertTemplateUsed(response, 'dashboard/platform_admin.html')
+        self.assertContains(response, 'Mode Administrasi Platform')
+
+        response = self.client.get(reverse('bookings:booking_list'))
+        self.assertRedirects(response, reverse('dashboard:dashboard'))
+
+    def test_user_without_employee_is_redirected_from_hotel_views(self):
+        unassigned_user = User.objects.create_user(username='unassigned', password='password123')
+        self.client.force_login(unassigned_user)
+        response = self.client.get(reverse('rooms:room_list'))
+        self.assertRedirects(response, reverse('dashboard:dashboard'))

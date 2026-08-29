@@ -12,6 +12,11 @@
             Terdapat {{ category.rooms.count }} kamar fisik yang menggunakan kategori ini. Anda HARUS memindahkan atau menghapus kamar fisik tersebut terlebih dahulu!
         </div>
         <a href="{% url 'rooms:category_list' %}" class="btn-primary" style="background-color: #64748b; text-decoration: none;">Kembali</a>
+    {% elif booking_items_count > 0 %}
+        <div style="background-color: #fee2e2; color: #ef4444; padding: 15px; margin: 20px 0; border-radius: 6px; font-weight: bold;">
+            Kategori ini dipakai oleh {{ booking_items_count }} histori booking. Kategori harus dipertahankan agar data booking dan invoice lama tetap valid.
+        </div>
+        <a href="{% url 'rooms:category_list' %}" class="btn-primary" style="background-color: #64748b; text-decoration: none;">Kembali</a>
     {% else %}
         <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 20px;">Penghapusan ini bersifat permanen.</p>
         <form method="POST">

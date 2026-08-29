@@ -1,186 +1,78 @@
 {% extends 'base.html' %}
-{% block title %}Dashboard - HMS SaaS{% endblock %}
-
-{% block page_title %}
-    Dashboard: {{ hotel_name }} 
-    <span style="font-size: 1rem; color: #64748b; font-weight: normal;">(Tgl Operasional: {{ operational_date|date:"d M Y" }})</span>
-{% endblock %}
+{% block title %}Dashboard · Sohib Hotel{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
-
-<style>
-    /* Tambahan efek hover agar baris tabel terlihat bisa diklik */
-    .clickable-row {
-        cursor: pointer;
-        transition: background-color 0.2s;
-    }
-    .clickable-row:hover {
-        background-color: #f1f5f9;
-    }
-    /* Tombol aksi cepat di tabel */
-    .btn-action-sm {
-        padding: 5px 10px;
-        font-size: 0.75rem;
-        border-radius: 4px;
-        text-decoration: none;
-        color: white;
-        font-weight: bold;
-        display: inline-block;
-    }
-</style>
-
 {% if error %}
-    <div style="background-color: #fee2e2; color: #ef4444; padding: 15px; border-radius: 8px;">{{ error }}</div>
+    <div class="dashboard-error">{{ error }}</div>
 {% else %}
+    <section class="dashboard-hero dashboard-hero-compact">
+        <div>
+            <h2 class="dashboard-title">Operasional hari ini</h2>
+            <p class="dashboard-subtitle">{{ operational_date|date:"d F Y" }}</p>
+        </div>
+        <div class="dashboard-actions">
+            <a class="button-secondary" href="{% url 'bookings:booking_calendar' %}">Lihat kalender</a>
+            <a class="btn-primary" href="{% url 'bookings:add_booking' %}">+ Booking baru</a>
+        </div>
+    </section>
 
-    <!-- BARIS 1: METRIK ANGKA -->
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px;">
-        <div class="card">
-            <h3 style="color: #64748b; font-size: 1rem; margin-bottom: 10px;">Kamar Tersedia</h3>
-            <p style="font-size: 2.2rem; font-weight: bold; color: #10b981;">{{ available_rooms }}</p>
-        </div>
-        <div class="card">
-            <h3 style="color: #64748b; font-size: 1rem; margin-bottom: 10px;">Kamar Terisi</h3>
-            <p style="font-size: 2.2rem; font-weight: bold; color: #ef4444;">{{ occupied_rooms }}</p>
-        </div>
-        <div class="card">
-            <h3 style="color: #64748b; font-size: 1rem; margin-bottom: 10px;">Menunggu Kedatangan</h3>
-            <p style="font-size: 2.2rem; font-weight: bold; color: #3b82f6;">{{ arrivals_count }}</p>
-        </div>
-        <div class="card">
-            <h3 style="color: #64748b; font-size: 1rem; margin-bottom: 10px;">Menunggu Checkout</h3>
-            <p style="font-size: 2.2rem; font-weight: bold; color: #f59e0b;">{{ departures_count }}</p>
-        </div>
-    </div>
+    <section class="metrics-grid" aria-label="Ringkasan kamar">
+        <article class="metric-card metric-ready"><p class="metric-label">Kamar tersedia</p><p class="metric-value">{{ available_rooms }}</p><p class="metric-note">Siap untuk ditempati</p></article>
+        <article class="metric-card metric-occupied"><p class="metric-label">Kamar terisi</p><p class="metric-value">{{ occupied_rooms }}</p><p class="metric-note">Sedang ditempati</p></article>
+        <article class="metric-card metric-arrivals"><p class="metric-label">Kedatangan</p><p class="metric-value">{{ arrivals_count }}</p><p class="metric-note">Menunggu check-in</p></article>
+        <article class="metric-card metric-departures"><p class="metric-label">Keberangkatan</p><p class="metric-value">{{ departures_count }}</p><p class="metric-note">Menunggu check-out</p></article>
+    </section>
 
-    <!-- BARIS 2: ROOM RACK (GRID KAMAR) -->
-    <div class="card" style="margin-top: 30px;">
-        <h3 style="color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px;">Peta Kamar (Room Rack)</h3>
+    <section class="card room-rack-card">
+        <div class="section-header">
+            <div><h2>Peta kamar</h2><p>Klik kamar tersedia untuk membuat booking, atau kamar terisi untuk melihat detail.</p></div>
+            <div class="room-legend"><span><i class="legend-dot legend-ready"></i>Tersedia</span><span><i class="legend-dot legend-occupied"></i>Terisi</span><span><i class="legend-dot legend-unavailable"></i>Tidak siap huni</span></div>
+        </div>
         <div class="room-grid-container">
             {% for room in room_grid %}
-                
                 {% if room.color == 'green' %}
-                    <a href="{% url 'bookings:add_booking' %}?room_id={{ room.id }}&check_in_date={{ operational_date|date:'Y-m-d' }}" class="room-box green">
-                        <span class="room-number">{{ room.number }}</span>
-                        <!-- Menambahkan kategori kamar -->
-                        <span style="font-size: 0.7rem; font-weight: normal; margin-bottom: 3px;">{{ room.category }}</span>
-                        <span class="room-label">{{ room.label }}</span>
-                    </a>
+                    <a href="{% url 'bookings:add_booking' %}?room_id={{ room.id }}&check_in_date={{ operational_date|date:'Y-m-d' }}" class="room-box green"><span class="room-number">{{ room.number }}</span><span class="room-category">{{ room.category }}</span><span class="room-label">{{ room.label }}</span></a>
                 {% elif room.color == 'red' %}
-                    <a href="{% url 'bookings:detail_booking' room.booking_id %}" class="room-box red">
-                        <span class="room-number">{{ room.number }}</span>
-                        <span style="font-size: 0.7rem; font-weight: normal; margin-bottom: 3px;">{{ room.category }}</span>
-                        <span class="room-label">{{ room.label }}</span>
-                    </a>
+                    <a href="{% url 'bookings:detail_booking' room.booking_id %}" class="room-box red"><span class="room-number">{{ room.number }}</span><span class="room-category">{{ room.category }}</span><span class="room-label">{{ room.label }}</span></a>
                 {% else %}
-                    <a href="#" class="room-box yellow">
-                        <span class="room-number">{{ room.number }}</span>
-                        <span style="font-size: 0.7rem; font-weight: normal; margin-bottom: 3px;">{{ room.category }}</span>
-                        <span class="room-label">{{ room.label }}</span>
-                    </a>
+                    <div class="room-box yellow"><span class="room-number">{{ room.number }}</span><span class="room-category">{{ room.category }}</span><span class="room-label">{{ room.label }}</span></div>
                 {% endif %}
-                
             {% empty %}
-                <p style="padding: 20px; color: #64748b;">Belum ada data kamar. Silakan tambahkan dari Admin Panel.</p>
+                <p class="empty-state">Belum ada data kamar. Tambahkan kamar terlebih dahulu dari menu Kamar.</p>
             {% endfor %}
         </div>
-    </div>
+    </section>
 
-    <!-- BARIS 3: TABEL KEDATANGAN & KEBERANGKATAN -->
-    <div class="table-wrapper">
-        
-        <!-- Tabel Kedatangan -->
-        <div class="card">
-            <h3 style="color: #0f172a; margin-bottom: 15px;">Kedatangan Hari Ini</h3>
-            <div style="overflow-x: auto;">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Tamu</th>
-                            <th>No. Kamar</th>
-                            <th>Status</th>
-                            <th>Aksi</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for arrival in arrivals %}
-                        <!-- Baris bisa diklik (Arahkan ke URL detail), gunakan event onclick JS -->
-                        <tr class="clickable-row" onclick="window.location='{% url 'bookings:detail_booking' arrival.id %}';">
-                            <td><b>{{ arrival.guest.first_name }}</b></td>
-                            <td>
-                                <!-- Loop semua nomor kamar yang dibooking -->
-                                {% for item in arrival.items.all %}
-                                    <span class="badge" style="background-color: #e2e8f0; color: #0f172a;">{{ item.room.room_number|default:"?" }}</span>
-                                {% endfor %}
-                            </td>
-                            <td>
-                                <span class="badge {% if arrival.status == 'PENDING' %}badge-pending{% else %}badge-confirmed{% endif %}">
-                                    {{ arrival.get_status_display }}
-                                </span>
-                            </td>
-                            <td>
-                            <!-- Tombol Aksi Cepat (event.stopPropagation agar klik tombol tidak memicu klik baris) -->
-                            {% if arrival.status == 'CONFIRMED' %}
-                                <form method="post" action="{% url 'bookings:action_check_in' arrival.id %}" style="display: inline;" onclick="event.stopPropagation();">
-                                    {% csrf_token %}
-                                    <button type="submit" class="btn-action-sm" style="background-color: #3b82f6; border: none; cursor: pointer;">Check-In</button>
-                                </form>
-                                {% else %}
-                                    <small style="color: #94a3b8;">Belum Lunas</small>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr><td colspan="4" style="text-align:center; color:#94a3b8;">Tidak ada tamu masuk hari ini.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+    <section class="operations-grid">
+        <article class="card operations-card">
+            <div class="section-header"><div><h2>Kedatangan hari ini</h2><p>Tamu yang dijadwalkan check-in.</p></div></div>
+            <table class="data-table"><thead><tr><th>Tamu</th><th>Kamar</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
+                {% for arrival in arrivals %}
+                    <tr class="clickable-row" onclick="window.location='{% url 'bookings:detail_booking' arrival.id %}';">
+                        <td><strong>{{ arrival.guest.first_name }}</strong></td>
+                        <td>{% for item in arrival.items.all %}<span class="room-chip">{{ item.room.room_number|default:"?" }}</span>{% endfor %}</td>
+                        <td><span class="badge {% if arrival.status == 'PENDING' %}badge-pending{% else %}badge-confirmed{% endif %}">{{ arrival.get_status_display }}</span></td>
+                        <td>{% if arrival.status == 'CONFIRMED' %}<form method="post" action="{% url 'bookings:action_check_in' arrival.id %}" onclick="event.stopPropagation();">{% csrf_token %}<button type="submit" class="quick-action quick-checkin">Check-in</button></form>{% else %}<span style="color: var(--muted); font-size: 11px;">Belum dibayar</span>{% endif %}</td>
+                    </tr>
+                {% empty %}<tr><td colspan="4" class="empty-state">Tidak ada tamu masuk hari ini.</td></tr>{% endfor %}
+            </tbody></table>
+        </article>
 
-        <!-- Tabel Keberangkatan -->
-        <div class="card">
-            <h3 style="color: #0f172a; margin-bottom: 15px;">Keberangkatan Hari Ini</h3>
-            <div style="overflow-x: auto;">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Tamu</th>
-                            <th>No. Kamar</th>
-                            <th>Status</th>
-                            <th>Aksi</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for departure in departures %}
-                        <tr class="clickable-row" onclick="window.location='{% url 'bookings:detail_booking' departure.id %}';">
-                            <td><b>{{ departure.guest.first_name }}</b></td>
-                            <td>
-                                {% for item in departure.items.all %}
-                                    <span class="badge" style="background-color: #e2e8f0; color: #0f172a;">{{ item.room.room_number|default:"?" }}</span>
-                                {% endfor %}
-                            </td>
-                            <td>
-                                <span class="badge" style="background-color: #3b82f6; color: white;">
-                                    Di Kamar
-                                </span>
-                            </td>
-                            <td>
-                                <form method="post" action="{% url 'bookings:action_check_out' departure.id %}" style="display: inline;" onclick="event.stopPropagation();">
-                                    {% csrf_token %}
-                                    <button type="submit" class="btn-action-sm" style="background-color: #ef4444; border: none; cursor: pointer;">Check-Out</button>
-                                </form>
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr><td colspan="4" style="text-align:center; color:#94a3b8;">Tidak ada jadwal keberangkatan.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-    </div>
-
+        <article class="card operations-card">
+            <div class="section-header"><div><h2>Keberangkatan hari ini</h2><p>Tamu yang dijadwalkan check-out.</p></div></div>
+            <table class="data-table"><thead><tr><th>Tamu</th><th>Kamar</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
+                {% for departure in departures %}
+                    <tr class="clickable-row" onclick="window.location='{% url 'bookings:detail_booking' departure.id %}';">
+                        <td><strong>{{ departure.guest.first_name }}</strong></td>
+                        <td>{% for item in departure.items.all %}<span class="room-chip">{{ item.room.room_number|default:"?" }}</span>{% endfor %}</td>
+                        <td><span class="badge badge-confirmed">Di kamar</span></td>
+                        <td><form method="post" action="{% url 'bookings:action_check_out' departure.id %}" onclick="event.stopPropagation();">{% csrf_token %}<button type="submit" class="quick-action quick-checkout">Check-out</button></form></td>
+                    </tr>
+                {% empty %}<tr><td colspan="4" class="empty-state">Tidak ada jadwal keberangkatan.</td></tr>{% endfor %}
+            </tbody></table>
+        </article>
+    </section>
 {% endif %}
 {% endblock %}

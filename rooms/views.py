@@ -1,10 +1,14 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.db.models.deletion import ProtectedError
+from bookings.models import BookingItem
+from dashboard.decorators import hotel_required
 from .models import Room, RoomCategory
 
 # --- READ: Daftar Kamar ---
 @login_required
+@hotel_required
 def room_list(request):
     hotel = request.user.employee.hotel
     # Ambil semua kamar milik hotel ini, urutkan berdasarkan nomor kamar
@@ -17,6 +21,7 @@ def room_list(request):
 
 # --- CREATE: Tambah Kamar Baru ---
 @login_required
+@hotel_required
 def room_add(request):
     hotel = request.user.employee.hotel
     categories = RoomCategory.objects.filter(hotel=hotel)
@@ -48,6 +53,7 @@ def room_add(request):
 
 # --- UPDATE: Edit Kamar ---
 @login_required
+@hotel_required
 def room_edit(request, pk):
     hotel = request.user.employee.hotel
     room = get_object_or_404(Room, id=pk, hotel=hotel)
@@ -79,6 +85,7 @@ def room_edit(request, pk):
 
 # --- DELETE: Hapus Kamar ---
 @login_required
+@hotel_required
 def room_delete(request, pk):
     hotel = request.user.employee.hotel
     room = get_object_or_404(Room, id=pk, hotel=hotel)
@@ -98,6 +105,7 @@ def room_delete(request, pk):
 
 # --- READ: Daftar Kategori ---
 @login_required
+@hotel_required
 def category_list(request):
     hotel = request.user.employee.hotel
     categories = RoomCategory.objects.filter(hotel=hotel).order_by('name')
@@ -105,6 +113,7 @@ def category_list(request):
 
 # --- CREATE: Tambah Kategori ---
 @login_required
+@hotel_required
 def category_add(request):
     hotel = request.user.employee.hotel
     
@@ -129,6 +138,7 @@ def category_add(request):
 
 # --- UPDATE: Edit Kategori ---
 @login_required
+@hotel_required
 def category_edit(request, pk):
     hotel = request.user.employee.hotel
     category = get_object_or_404(RoomCategory, id=pk, hotel=hotel)
@@ -155,18 +165,30 @@ def category_edit(request, pk):
 
 # --- DELETE: Hapus Kategori ---
 @login_required
+@hotel_required
 def category_delete(request, pk):
     hotel = request.user.employee.hotel
     category = get_object_or_404(RoomCategory, id=pk, hotel=hotel)
+    booking_items_count = BookingItem.objects.filter(room_category=category).count()
     
     if request.method == 'POST':
         # PROTEKSI KRUSIAL: Jangan biarkan kategori dihapus jika ada kamar di dalamnya
         if category.rooms.exists():
             messages.error(request, f"GAGAL: Kategori '{category.name}' tidak bisa dihapus karena masih ada kamar fisik yang menggunakannya!")
             return redirect('rooms:category_list')
-            
-        category.delete()
+        if booking_items_count:
+            messages.error(request, f"GAGAL: Kategori '{category.name}' tidak bisa dihapus karena dipakai oleh {booking_items_count} histori booking.")
+            return redirect('rooms:category_list')
+
+        try:
+            category.delete()
+        except ProtectedError:
+            messages.error(request, f"GAGAL: Kategori '{category.name}' masih dipakai oleh histori booking dan tidak dapat dihapus.")
+            return redirect('rooms:category_list')
         messages.success(request, f"Kategori '{category.name}' berhasil dihapus.")
         return redirect('rooms:category_list')
         
-    return render(request, 'rooms/category_confirm_delete.html', {'category': category})
+    return render(request, 'rooms/category_confirm_delete.html', {
+        'category': category,
+        'booking_items_count': booking_items_count,
+    })

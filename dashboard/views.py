@@ -10,12 +10,14 @@ from django.contrib.auth.models import User
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
-from .decorators import manager_required
+from .decorators import hotel_required, manager_required
 from core.models import Employee
 
 @login_required
 def dashboard_home(request):
     if not hasattr(request.user, 'employee'):
+        if request.user.is_superuser:
+            return render(request, 'dashboard/platform_admin.html')
         return render(request, 'dashboard/index.html', {'error': 'Anda belum terdaftar di hotel manapun.'})
         
     hotel = request.user.employee.hotel
@@ -31,8 +33,6 @@ def dashboard_home(request):
     else:
         operational_date = current_time.date()
 
-    total_rooms = Room.objects.filter(hotel=hotel).count()
-    
     # Gunakan operational_date, bukan current_date kalender!
     # Tambahkan prefetch_related agar query nomor kamar di HTML nanti tidak berat (N+1 Problem)
     arrivals_today = Booking.objects.filter(
@@ -53,19 +53,22 @@ def dashboard_home(request):
         check_out_date__gt=operational_date
     ).exclude(status__in=['CANCELED', 'CHECKED_OUT'])
 
-    active_items = BookingItem.objects.filter(
+    active_items = list(BookingItem.objects.filter(
         booking__in=active_bookings,
         room__isnull=False
-    ).select_related('booking', 'room', 'booking__guest')
-
-    occupied_rooms_count = active_items.count()
-    available_rooms_count = total_rooms - occupied_rooms_count
+    ).select_related('booking', 'room', 'booking__guest'))
 
     # ==========================================
     # LOGIKA UNTUK ROOM RACK / GRID (BARIS 2)
     # ==========================================
-    rooms = Room.objects.filter(hotel=hotel).select_related('category').order_by('room_number')
+    rooms = list(Room.objects.filter(hotel=hotel).select_related('category').order_by('room_number'))
     room_booking_map = {item.room.id: item for item in active_items}
+    occupied_room_ids = set(room_booking_map)
+    occupied_rooms_count = len(occupied_room_ids)
+    available_rooms_count = sum(
+        room.operational_status == 'READY' and room.id not in occupied_room_ids
+        for room in rooms
+    )
 
     room_grid = []
     for room in rooms:
@@ -107,6 +110,7 @@ def dashboard_home(request):
     return render(request, 'dashboard/index.html', context)
 
 @login_required
+@hotel_required
 def profile_settings(request):
     user = request.user
     if request.method == 'POST':
@@ -140,6 +144,7 @@ def profile_settings(request):
     return render(request, 'dashboard/profile.html', {'form': form})
 
 @login_required
+@hotel_required
 @manager_required
 def staff_list(request):
     hotel = request.user.employee.hotel
@@ -147,6 +152,7 @@ def staff_list(request):
     return render(request, 'dashboard/staff_list.html', {'staffs': staffs})
 
 @login_required
+@hotel_required
 @manager_required
 def staff_add(request):
     hotel = request.user.employee.hotel
@@ -167,6 +173,7 @@ def staff_add(request):
     return render(request, 'dashboard/staff_add.html')
 
 @login_required
+@hotel_required
 @manager_required
 @require_POST
 def staff_toggle_status(request, employee_id):

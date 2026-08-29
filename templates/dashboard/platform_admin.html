@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard Developer - HMS SaaS{% endblock %}
+{% block page_title %}Dashboard Platform / Developer{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 720px;">
+    <h3 style="margin-top: 0; color: #0f172a;">Mode Administrasi Platform</h3>
+    <p style="color: #475569; line-height: 1.6;">
+        Akun ini adalah superuser platform dan belum terhubung ke hotel tertentu. Halaman booking, kamar, laporan, dan staf hanya tersedia dalam konteks satu hotel agar data antar hotel tetap terisolasi. Hubungkan akun ini sebagai staf hotel melalui Django Admin bila perlu memakai portal operasional.
+    </p>
+    <a href="{% url 'admin:index' %}" class="btn-primary" style="display: inline-block; text-decoration: none;">
+        Buka Django Admin
+    </a>
+</div>
+{% endblock %}

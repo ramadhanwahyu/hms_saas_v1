@@ -1,53 +1,58 @@
 {% extends 'base.html' %}
-{% block title %}Edit Booking{% endblock %}
-{% block page_title %}Edit Jadwal Reservasi: {{ booking.booking_reference }}{% endblock %}
+{% block title %}Edit Reservasi · Sohib Hotel{% endblock %}
+{% block page_title %}Edit reservasi{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
-<div class="card" style="max-width: 600px;">
-    
-    {% if messages %}
-        {% for message in messages %}
-            {% if message.tags == 'error' %}
-                <div style="background-color: #fee2e2; color: #ef4444; padding: 12px; margin-bottom: 15px; border-radius: 6px;">{{ message }}</div>
-            {% endif %}
-        {% endfor %}
-    {% endif %}
-
-    <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; padding: 15px; border-radius: 6px; margin-bottom: 20px;">
-        <h4 style="margin: 0 0 5px 0; color: #0f172a;">Informasi Sistem</h4>
-        <p style="margin: 0; font-size: 0.9rem; color: #475569;">
-            Total tagihan akan <b>dihitung ulang secara otomatis</b> berdasarkan perubahan jumlah malam (termasuk harga Extra Bed / Addons).
-        </p>
+<div class="booking-page booking-edit-page">
+    <div class="booking-intro booking-intro-compact">
+        <div><h2>Edit reservasi <span class="booking-reference">{{ booking.booking_reference }}</span></h2><p>Perbarui masa inap atau catatan.</p></div>
+        <a href="{% url 'bookings:detail_booking' booking.id %}" class="button-secondary">Kembali ke detail</a>
     </div>
 
-    <form method="POST">
+    {% if messages %}{% for message in messages %}{% if message.tags == 'error' %}<div class="booking-alert">{{ message }}</div>{% endif %}{% endfor %}{% endif %}
+
+    <form method="post" class="booking-edit-layout">
         {% csrf_token %}
-        
-        <div style="display: flex; gap: 15px; margin-bottom: 15px;">
-            <div class="form-group" style="flex: 1;">
-                <label>Tanggal Check-in</label>
-                <!-- Logika: Jika sudah check-in, form ini dikunci (readonly) -->
-                {% if booking.status == 'PENDING' or booking.status == 'CONFIRMED' %}
-                    <input type="date" name="check_in_date" class="form-control" value="{{ booking.check_in_date|date:'Y-m-d' }}" required>
-                {% else %}
-                    <input type="date" name="check_in_date" class="form-control" value="{{ booking.check_in_date|date:'Y-m-d' }}" readonly style="background-color: #e2e8f0; cursor: not-allowed;" title="Tidak dapat diubah karena tamu sudah check-in">
-                    <small style="color: #ef4444; margin-top: 5px; display: block;">Terkunci. Tamu sudah Check-In.</small>
-                {% endif %}
+        <section class="card booking-panel">
+            <div class="booking-section-heading"><span class="step-number">01</span><div><h3>Tanggal masa inap</h3><p>Perubahan tanggal akan memeriksa ketersediaan kamar secara otomatis.</p></div></div>
+            <div class="booking-fields booking-fields-two">
+                <div class="form-group">
+                    <label for="check-in-date">Check-in</label>
+                    {% if booking.status == 'PENDING' or booking.status == 'CONFIRMED' %}
+                        <input id="check-in-date" type="date" name="check_in_date" class="form-control" value="{{ booking.check_in_date|date:'Y-m-d' }}" min="{{ min_check_in_date }}" required>
+                    {% else %}
+                        <input id="check-in-date" type="date" name="check_in_date" class="form-control date-locked" value="{{ booking.check_in_date|date:'Y-m-d' }}" readonly title="Check-in tidak dapat diubah setelah tamu masuk">
+                        <span class="field-hint">Terkunci karena tamu sudah check-in.</span>
+                    {% endif %}
+                </div>
+                <div class="form-group"><label for="check-out-date">Check-out</label><input id="check-out-date" type="date" name="check_out_date" class="form-control" value="{{ booking.check_out_date|date:'Y-m-d' }}" required></div>
             </div>
+            <p class="booking-date-note">Check-in paling awal: {{ min_check_in_date }}. Check-out harus minimal satu malam setelah check-in.</p>
+        </section>
 
-            <div class="form-group" style="flex: 1;">
-                <label>Tanggal Check-out</label>
-                <input type="date" name="check_out_date" class="form-control" value="{{ booking.check_out_date|date:'Y-m-d' }}" required>
-            </div>
-        </div>
+        <aside class="card booking-side-note"><span class="booking-side-label">PENGINGAT</span><h3>Total akan dihitung ulang</h3><p>Harga kamar dan layanan tambahan akan disesuaikan dengan jumlah malam terbaru.</p><dl><div><dt>Status saat ini</dt><dd>{{ booking.get_status_display }}</dd></div><div><dt>Total saat ini</dt><dd>Rp {{ booking_total_rupiah }}</dd></div></dl></aside>
 
-        <div class="form-group" style="margin-bottom: 25px;">
-            <label>Catatan Tambahan (Opsional)</label>
-            <textarea name="notes" class="form-control" rows="4">{{ booking.notes|default:'' }}</textarea>
-        </div>
-        
-        <button type="submit" class="btn-primary">Simpan & Hitung Ulang Tagihan</button>
-        <a href="{% url 'bookings:detail_booking' booking.id %}" style="margin-left: 15px; color: #64748b; text-decoration: none;">Batal</a>
+        <section class="card booking-panel booking-notes-panel">
+            <div class="booking-section-heading"><span class="step-number">02</span><div><h3>Catatan reservasi</h3><p>Tambahkan informasi penting untuk tim operasional.</p></div></div>
+            <div class="form-group"><label for="notes">Catatan <span>(opsional)</span></label><textarea id="notes" name="notes" class="form-control booking-notes" rows="5" placeholder="Contoh: Tamu meminta kamar lantai bawah.">{{ booking.notes|default:'' }}</textarea></div>
+        </section>
+
+        <div class="booking-submit-bar booking-edit-submit"><a href="{% url 'bookings:detail_booking' booking.id %}" class="button-secondary">Batal</a><button type="submit" class="btn-primary booking-submit">Simpan perubahan</button></div>
     </form>
 </div>
+
+<script>
+    const checkInInput = document.getElementById('check-in-date');
+    const checkOutInput = document.getElementById('check-out-date');
+    function nextDate(value) { const [year, month, day] = value.split('-').map(Number); const date = new Date(year, month - 1, day + 1); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; }
+    function syncCheckoutMin() {
+        if (!checkInInput.value) return;
+        const minimumCheckout = nextDate(checkInInput.value);
+        checkOutInput.min = minimumCheckout;
+        if (checkOutInput.value && checkOutInput.value < minimumCheckout) checkOutInput.value = minimumCheckout;
+    }
+    checkInInput.addEventListener('change', syncCheckoutMin);
+    syncCheckoutMin();
+</script>
 {% endblock %}

@@ -1,96 +1,89 @@
 {% extends 'base.html' %}
 
-{% block title %}Daftar Booking - HMS SaaS{% endblock %}
-{% block page_title %}Daftar Reservasi{% endblock %}
+{% block title %}Booking · Sohib Hotel{% endblock %}
+{% block page_title %}Booking{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
-
-<!-- Notifikasi Hapus/Edit -->
-{% if messages %}
-    {% for message in messages %}
-        <div style="background-color: #d1fae5; color: #065f46; padding: 12px; margin-bottom: 15px; border-radius: 6px;">
-            {{ message }}
-        </div>
-    {% endfor %}
-{% endif %}
-
-<div class="card">
-    
-    <!-- TOOLBAR: Tombol Tambah, Filter, & Search -->
-    <div class="toolbar">
+<div class="booking-list-page">
+    <section class="booking-list-intro">
         <div>
-            <a href="{% url 'bookings:add_booking' %}" class="btn-primary" style="text-decoration: none;">+ Tambah Booking Baru</a>
-            <a href="{% url 'bookings:booking_calendar' %}" class="btn-primary" style="background-color: #3b82f6; text-decoration: none; margin-left: 10px;">
-                Lihat Kalender Penuh
-            </a>
+            <h2>Daftar booking</h2>
+            <p>Kelola reservasi dan pantau kamar yang sedang dipesan.</p>
         </div>
-        
-        <form method="GET" class="search-form">
-            <select name="status" class="form-control" style="padding: 8px;">
-                <option value="">-- Semua Status --</option>
-                {% for key, value in status_choices %}
-                    <option value="{{ key }}" {% if status_filter == key %}selected{% endif %}>{{ value }}</option>
-                {% endfor %}
-            </select>
-            
-            <input type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Cari Nama / Kode Ref..." style="padding: 8px; width: 250px;">
-            
-            <button type="submit" class="btn-primary" style="padding: 8px 15px;">Cari</button>
+        <div class="booking-list-actions">
+            <a href="{% url 'bookings:booking_calendar' %}" class="button-secondary">Lihat kalender</a>
+            <a href="{% url 'bookings:add_booking' %}" class="btn-primary">+ Booking baru</a>
+        </div>
+    </section>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="booking-list-alert {% if message.tags == 'error' %}booking-alert{% else %}booking-list-success{% endif %}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <section class="card booking-list-card">
+        <form method="get" class="booking-list-filters">
+            <div class="booking-search-field">
+                <label for="booking-search">Cari booking</label>
+                <input id="booking-search" type="search" name="q" value="{{ search_query }}" class="form-control" placeholder="Nama tamu atau nomor kamar">
+            </div>
+            <div class="booking-status-field">
+                <label for="booking-status">Status</label>
+                <select id="booking-status" name="status" class="form-control">
+                    <option value="">Semua status</option>
+                    {% for key, value in status_choices %}
+                        <option value="{{ key }}" {% if status_filter == key %}selected{% endif %}>{{ value }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="button-secondary booking-filter-button">Terapkan</button>
+            {% if search_query or status_filter %}<a href="{% url 'bookings:booking_list' %}" class="booking-reset-filter">Reset</a>{% endif %}
         </form>
-    </div>
 
-    <!-- TABEL DATA -->
-    <table class="data-table">
-        <thead>
-            <tr>
-                <th>Referensi</th>
-                <th>Nama Tamu</th>
-                <th>Check-in</th>
-                <th>Check-out</th>
-                <th>Status</th>
-                <th>Total</th>
-                <th style="text-align: center;">Aksi</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for b in page_obj %}
-            <tr>
-                <td><b>{{ b.booking_reference }}</b></td>
-                <td>{{ b.guest.first_name }} {{ b.guest.last_name|default:'' }}</td>
-                <td>{{ b.check_in_date|date:"d M Y" }}</td>
-                <td>{{ b.check_out_date|date:"d M Y" }}</td>
-                <td>
-                    <span class="badge {% if b.status == 'PENDING' %}badge-pending{% else %}badge-confirmed{% endif %}">
-                        {{ b.get_status_display }}
-                    </span>
-                </td>
-                <td>Rp {{ b.total_amount|floatformat:0 }}</td>
-                <td style="text-align: center; display: flex; gap: 5px; justify-content: center;">
-                    <a href="{% url 'bookings:detail_booking' b.id %}" class="btn-sm btn-info">Detail</a>
-                    <a href="{% url 'bookings:edit_booking' b.id %}" class="btn-sm btn-warning">Edit</a>
-                    <a href="{% url 'bookings:delete_booking' b.id %}" class="btn-sm btn-danger">Hapus</a>
-                </td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="7" style="text-align:center; padding: 20px;">Tidak ada data booking ditemukan.</td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
+        <div class="booking-list-table-wrap">
+            <table class="data-table booking-list-table">
+                <thead>
+                    <tr>
+                        <th>Kamar</th>
+                        <th>Tamu</th>
+                        <th>Masa inap</th>
+                        <th>Status</th>
+                        <th>Total</th>
+                        <th><span class="visually-hidden">Aksi</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in page_obj %}
+                        <tr>
+                            <td>
+                                <div class="booking-room-list">
+                                    {% for item in b.items.all %}
+                                        {% if item.room %}<span class="room-chip">{{ item.room.room_number }}</span>{% else %}<span class="booking-table-muted">—</span>{% endif %}
+                                    {% empty %}<span class="booking-table-muted">Belum ditentukan</span>{% endfor %}
+                                </div>
+                            </td>
+                            <td><a href="{% url 'bookings:detail_booking' b.id %}" class="booking-guest-link">{{ b.guest.first_name }} {{ b.guest.last_name|default:'' }}</a></td>
+                            <td><span class="booking-stay-date">{{ b.check_in_date|date:"d M Y" }}</span><span class="booking-stay-separator">→</span><span class="booking-stay-date">{{ b.check_out_date|date:"d M Y" }}</span></td>
+                            <td><span class="badge booking-status-{{ b.status|lower }}">{{ b.get_status_display }}</span></td>
+                            <td><strong class="booking-total">Rp {{ b.total_amount_rupiah }}</strong></td>
+                            <td class="booking-row-action"><div class="booking-row-actions"><a href="{% url 'bookings:detail_booking' b.id %}" class="booking-detail-link">Detail</a><a href="{% url 'bookings:edit_booking' b.id %}" class="booking-inline-action">Edit</a><a href="{% url 'bookings:delete_booking' b.id %}" class="booking-inline-action booking-delete-link">Hapus</a></div></td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="6" class="booking-list-empty"><strong>Belum ada booking yang sesuai.</strong><span>Coba ubah pencarian atau buat booking baru.</span></td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
 
-    <!-- PAGINATION -->
-    <div class="pagination">
-        {% if page_obj.has_previous %}
-            <a href="?page=1&q={{ search_query }}&status={{ status_filter }}">&laquo; First</a>
-            <a href="?page={{ page_obj.previous_page_number }}&q={{ search_query }}&status={{ status_filter }}">Prev</a>
+        {% if page_obj.paginator.num_pages > 1 %}
+            <nav class="pagination booking-pagination" aria-label="Navigasi halaman booking">
+                {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}&amp;q={{ search_query|urlencode }}&amp;status={{ status_filter|urlencode }}">← Sebelumnya</a>{% endif %}
+                <span>Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}</span>
+                {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}&amp;q={{ search_query|urlencode }}&amp;status={{ status_filter|urlencode }}">Berikutnya →</a>{% endif %}
+            </nav>
         {% endif %}
-
-        <span style="color: #64748b;">Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}</span>
-
-        {% if page_obj.has_next %}
-            <a href="?page={{ page_obj.next_page_number }}&q={{ search_query }}&status={{ status_filter }}">Next</a>
-            <a href="?page={{ page_obj.paginator.num_pages }}&q={{ search_query }}&status={{ status_filter }}">Last &raquo;</a>
-        {% endif %}
-    </div>
-
+    </section>
 </div>
 {% endblock %}

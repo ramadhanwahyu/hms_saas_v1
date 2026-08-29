@@ -2,7 +2,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 from datetime import datetime, date, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import uuid
 from django.db import transaction
 from django.db.models import Sum # Tambahkan import ini untuk menghitung total
@@ -19,9 +19,26 @@ from django.db.models import Sum
 from xhtml2pdf import pisa
 import calendar
 import openpyxl
-from dashboard.decorators import manager_required
+from dashboard.decorators import hotel_required, manager_required
+
+
+def operational_date():
+    """Return the hotel operational date used for same-day booking rules."""
+    current_time = timezone.localtime()
+    if current_time.hour < 12:
+        return current_time.date() - timedelta(days=1)
+    return current_time.date()
+
+
+def format_rupiah(amount):
+    """Return a whole-Rupiah amount using Indonesian thousand separators."""
+    return format(
+        Decimal(amount).quantize(Decimal('1'), rounding=ROUND_HALF_UP),
+        ',',
+    ).replace(',', '.')
 
 @login_required
+@hotel_required
 def booking_list(request):
     hotel = request.user.employee.hotel
     
@@ -29,16 +46,21 @@ def booking_list(request):
     search_query = request.GET.get('q', '')
     status_filter = request.GET.get('status', '')
 
-    # Ambil semua data booking hotel ini, urutkan dari yang terbaru dibuat
-    bookings = Booking.objects.filter(hotel=hotel).order_by('-created_at')
+    # Ambil relasi yang dipakai oleh tabel sekali saja agar daftar tetap efisien.
+    bookings = (
+        Booking.objects.filter(hotel=hotel)
+        .select_related('guest')
+        .prefetch_related('items__room')
+        .order_by('-created_at')
+    )
 
-    # Fitur Search (Cari berdasarkan Nama Tamu atau Kode Booking)
+    # Fitur Search (Cari berdasarkan nama tamu atau nomor kamar)
     if search_query:
         bookings = bookings.filter(
             Q(guest__first_name__icontains=search_query) |
             Q(guest__last_name__icontains=search_query) |
-            Q(booking_reference__icontains=search_query)
-        )
+            Q(items__room__room_number__icontains=search_query)
+        ).distinct()
     
     # Fitur Filter Status
     if status_filter:
@@ -48,6 +70,8 @@ def booking_list(request):
     paginator = Paginator(bookings, 20)
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
+    for booking in page_obj:
+        booking.total_amount_rupiah = format_rupiah(booking.total_amount)
 
     context = {
         'page_obj': page_obj,
@@ -59,6 +83,7 @@ def booking_list(request):
 
 # --- FUNGSI HAPUS (DELETE) ---
 @login_required
+@hotel_required
 def delete_booking(request, pk):
     hotel = request.user.employee.hotel
     booking = get_object_or_404(Booking, id=pk, hotel=hotel)
@@ -73,9 +98,11 @@ def delete_booking(request, pk):
 
 
 @login_required
+@hotel_required
 def edit_booking(request, pk):
     hotel = request.user.employee.hotel
     booking = get_object_or_404(Booking, id=pk, hotel=hotel)
+    min_check_in_date = operational_date()
     
     if request.method == 'POST':
         notes = request.POST.get('notes')
@@ -98,6 +125,9 @@ def edit_booking(request, pk):
             cin_date = booking.check_in_date # Tetap pakai yang lama jika dilarang edit
 
         # Validasi Logika Waktu Dasar
+        if booking.status in ['PENDING', 'CONFIRMED'] and cin_date < min_check_in_date:
+            messages.error(request, "GAGAL: Tanggal Check-in tidak boleh sebelum tanggal operasional.")
+            return redirect('bookings:edit_booking', pk=pk)
         if cout_date <= cin_date:
             messages.error(request, "GAGAL: Tanggal Check-out harus setelah Check-in!")
             return redirect('bookings:edit_booking', pk=pk)
@@ -149,12 +179,18 @@ def edit_booking(request, pk):
         messages.success(request, f"Jadwal diperbarui. Total tagihan disesuaikan otomatis untuk {duration} malam.")
         return redirect('bookings:detail_booking', pk=booking.id)
         
-    return render(request, 'bookings/edit.html', {'booking': booking})
+    return render(request, 'bookings/edit.html', {
+        'booking': booking,
+        'min_check_in_date': min_check_in_date.strftime('%Y-%m-%d'),
+        'booking_total_rupiah': format_rupiah(booking.total_amount),
+    })
 
 
 @login_required
+@hotel_required
 def add_booking(request):
     hotel = request.user.employee.hotel
+    min_check_in_date = operational_date()
     room_id = request.GET.get('room_id')
     selected_room = Room.objects.filter(
         id=room_id, hotel=hotel, operational_status='READY'
@@ -165,7 +201,8 @@ def add_booking(request):
         return render(request, 'bookings/add.html', {
             'error': error,
             'available_rooms': Room.objects.filter(hotel=hotel, operational_status='READY'),
-            'today': values.get('check_in_date', timezone.localdate().strftime('%Y-%m-%d')),
+            'today': values.get('check_in_date', min_check_in_date.strftime('%Y-%m-%d')),
+            'min_check_in_date': min_check_in_date.strftime('%Y-%m-%d'),
             'check_out_date': values.get('check_out_date', ''),
             'first_name': values.get('first_name', ''),
             'phone': values.get('phone', ''),
@@ -202,6 +239,8 @@ def add_booking(request):
             return render_form('GAGAL: Format tanggal check-in atau check-out tidak valid.', **form_values)
         if cout_date <= cin_date:
             return render_form('GAGAL: Tanggal check-out harus setelah check-in.', **form_values)
+        if cin_date < min_check_in_date:
+            return render_form('GAGAL: Tanggal check-in tidak boleh sebelum tanggal operasional.', **form_values)
         if not first_name or not phone:
             return render_form('GAGAL: Nama pemesan dan nomor HP wajib diisi.', **form_values)
         if not room_ids or len(room_ids) != len(prices) or len(room_ids) != len(guest_names):
@@ -297,13 +336,15 @@ def add_booking(request):
         return redirect('bookings:detail_booking', pk=booking.id)
 
     try:
-        today_str = datetime.strptime(request.GET.get('check_in_date'), '%Y-%m-%d').date().strftime('%Y-%m-%d')
+        requested_check_in = datetime.strptime(request.GET.get('check_in_date'), '%Y-%m-%d').date()
+        today_str = max(requested_check_in, min_check_in_date).strftime('%Y-%m-%d')
     except (TypeError, ValueError):
-        today_str = timezone.localdate().strftime('%Y-%m-%d')
+        today_str = min_check_in_date.strftime('%Y-%m-%d')
     return render_form(check_in_date=today_str)
 
 # --- FUNGSI ACTION CHECK-IN & CHECK-OUT ---
 @login_required
+@hotel_required
 @require_POST
 def action_check_in(request, pk):
     booking = get_object_or_404(Booking, id=pk, hotel=request.user.employee.hotel)
@@ -313,6 +354,7 @@ def action_check_in(request, pk):
     return redirect('bookings:detail_booking', pk=pk)
 
 @login_required
+@hotel_required
 @require_POST
 def action_check_out(request, pk):
     booking = get_object_or_404(Booking, id=pk, hotel=request.user.employee.hotel)
@@ -326,9 +368,10 @@ def action_check_out(request, pk):
 # 1. HALAMAN DETAIL
 # ==========================================
 @login_required
+@hotel_required
 def detail_booking(request, pk):
     hotel = request.user.employee.hotel
-    booking = get_object_or_404(Booking, id=pk, hotel=hotel)
+    booking = get_object_or_404(Booking.objects.select_related('guest'), id=pk, hotel=hotel)
     
     # Hitung total uang masuk (selain Refund)
     paid_amount = Payment.objects.filter(booking=booking).exclude(payment_type='REFUND').aggregate(Sum('amount'))['amount__sum'] or 0
@@ -345,28 +388,47 @@ def detail_booking(request, pk):
 
     # SIAPKAN DATA RINCIAN (SUBTOTAL)
     enhanced_items = []
-    for item in booking.items.prefetch_related('addons').all():
+    for item in booking.items.select_related('room', 'room_category').prefetch_related('addons').all():
         item_subtotal = item.price_per_night * duration
         enhanced_addons = []
         for addon in item.addons.all():
             addon_subtotal = addon.price * addon.qty * duration
-            enhanced_addons.append({'addon': addon, 'subtotal': addon_subtotal})
+            enhanced_addons.append({
+                'addon': addon,
+                'subtotal': addon_subtotal,
+                'price_rupiah': format_rupiah(addon.price),
+                'subtotal_rupiah': format_rupiah(addon_subtotal),
+            })
             
-        enhanced_items.append({'item': item, 'subtotal': item_subtotal, 'addons': enhanced_addons})
+        enhanced_items.append({
+            'item': item,
+            'subtotal': item_subtotal,
+            'price_rupiah': format_rupiah(item.price_per_night),
+            'subtotal_rupiah': format_rupiah(item_subtotal),
+            'addons': enhanced_addons,
+        })
+
+    payments = list(booking.payments.all())
+    for payment in payments:
+        payment.amount_rupiah = format_rupiah(payment.amount)
 
     context = {
         'booking': booking,
         'enhanced_items': enhanced_items, # Kirim data yang sudah ada subtotalnya
         'duration': duration,
-        'payments': booking.payments.all(),
+        'payments': payments,
         'total_paid': total_paid,
         'balance_due': balance_due,
         'abs_balance': abs_balance,
+        'booking_total_rupiah': format_rupiah(booking.total_amount),
+        'total_paid_rupiah': format_rupiah(total_paid),
+        'balance_due_rupiah': format_rupiah(abs_balance),
     }
     return render(request, 'bookings/detail.html', context)
 
 
 @login_required
+@hotel_required
 @require_POST
 def add_payment(request, pk):
     hotel = request.user.employee.hotel
@@ -434,6 +496,7 @@ def add_payment(request, pk):
 
 
 @login_required
+@hotel_required
 def invoice_thermal(request, pk):
     hotel = request.user.employee.hotel
     booking = get_object_or_404(Booking, id=pk, hotel=hotel)
@@ -467,6 +530,7 @@ def invoice_thermal(request, pk):
 
 
 @login_required
+@hotel_required
 def invoice_pdf(request, pk):
     hotel = request.user.employee.hotel
     booking = get_object_or_404(Booking, id=pk, hotel=hotel)
@@ -510,6 +574,7 @@ def invoice_pdf(request, pk):
 
 
 @login_required
+@hotel_required
 def booking_calendar(request):
     hotel = request.user.employee.hotel
     
@@ -565,7 +630,8 @@ def booking_calendar(request):
         room_days = []
         for d in days_range:
             curr_date = date(target_year, target_month, d)
-            status = 'green' # Default Tersedia
+            # Kalender adalah proyeksi reservasi; status operasional saat ini ditampilkan di dashboard.
+            status = 'green'
             
             # Cek apakah tanggal ini bertabrakan dengan rentang booking di kamar ini
             if room.id in room_bookings:
@@ -601,6 +667,7 @@ def booking_calendar(request):
 
 
 @login_required
+@hotel_required
 @manager_required
 def monthly_report(request):
     hotel = request.user.employee.hotel
@@ -735,6 +802,7 @@ def monthly_report(request):
 # EKSPOR EXCEL (.XLSX)
 # ==========================================
 @login_required
+@hotel_required
 @manager_required
 def export_excel(request):
     hotel = request.user.employee.hotel

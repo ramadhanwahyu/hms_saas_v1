@@ -1,146 +1,74 @@
-<!-- templates/base.html -->
 {% load static %}
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}HMS SaaS{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'css/style.css' %}">
-    
-    <!-- Tambahan CSS untuk memperhalus UI/UX Base Template -->
-    <style>
-        .sidebar-nav {
-            list-style: none; 
-            padding: 0 10px; 
-            margin: 0;
-        }
-        .sidebar-nav li a {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            padding: 12px 15px;
-            text-decoration: none;
-            color: #cbd5e1;
-            border-radius: 6px;
-            transition: all 0.2s;
-            margin-bottom: 5px;
-        }
-        .sidebar-nav li a:hover {
-            background-color: #334155;
-            color: #ffffff;
-        }
-        .sidebar-heading {
-            font-size: 0.75rem;
-            color: #64748b;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            margin: 25px 15px 10px;
-            font-weight: bold;
-        }
-        .profile-btn {
-            background: #f8fafc;
-            padding: 8px 16px;
-            border-radius: 20px;
-            color: #0f172a;
-            text-decoration: none;
-            font-weight: 500;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            border: 1px solid #e2e8f0;
-            transition: all 0.2s;
-        }
-        .profile-btn:hover {
-            background: #e2e8f0;
-        }
-        .logout-btn {
-            background: #fee2e2;
-            color: #ef4444;
-            padding: 8px 16px;
-            border-radius: 20px;
-            border: none;
-            font-weight: bold;
-            cursor: pointer;
-            transition: background 0.2s;
-        }
-        .logout-btn:hover {
-            background: #fca5a5;
-        }
-    </style>
+    <title>{% block title %}Sohib Hotel{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20260828-ui4">
+    <link rel="stylesheet" href="{% static 'css/ui-refinements.css' %}?v=20260829-ui10">
 </head>
 <body>
+    <div class="app-shell">
+        <input class="nav-toggle" type="checkbox" id="nav-toggle" aria-label="Buka navigasi">
+        <label class="nav-backdrop" for="nav-toggle" aria-hidden="true"></label>
 
-    <div class="app-container">
-        <!-- Sidebar Navigation -->
-        <aside class="sidebar">
-            <div class="sidebar-header" style="padding: 20px 15px; font-size: 1.5rem; font-weight: bold; color: white;">
-                🏨 Hotel SaaS
+        <aside class="sidebar" aria-label="Navigasi utama">
+            <div class="sidebar-brand">
+                <a href="{% url 'dashboard:dashboard' %}" class="brand-link">
+                    <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span class="brand-name">Sohib <strong>Hotel</strong></span>
+                </a>
+                <label class="sidebar-close" for="nav-toggle" aria-label="Tutup navigasi">×</label>
             </div>
-            
-            <ul class="sidebar-nav">
-                <!-- MENU UTAMA (Untuk Semua Role) -->
-                <div class="sidebar-heading">Operasional</div>
-                <li><a href="{% url 'dashboard:dashboard' %}">📊 Dashboard</a></li>
-                <li><a href="{% url 'bookings:booking_list' %}">📅 Booking & Kalender</a></li>
-                <li><a href="{% url 'rooms:room_list' %}">🛏️ Manajemen Kamar</a></li>
-                
-                <!-- MENU MANAJEMEN (Khusus Manager) -->
-                {% if request.user.employee.is_manager %}
-                <div class="sidebar-heading">Manajemen & Sistem</div>
-                <li><a href="{% url 'bookings:monthly_report' %}">📈 Laporan Bulanan</a></li>
-                <li><a href="{% url 'dashboard:staff_list' %}">👥 Kelola Staf / Akun</a></li>
+
+            <nav class="sidebar-nav">
+                {% if request.user.employee %}
+                    <p class="nav-section-label">Operasional</p>
+                    <a href="{% url 'dashboard:dashboard' %}" class="nav-link"><span class="nav-icon">◫</span>Dashboard</a>
+                    <a href="{% url 'bookings:booking_list' %}" class="nav-link"><span class="nav-icon">□</span>Booking</a>
+                    <a href="{% url 'rooms:room_list' %}" class="nav-link"><span class="nav-icon">⌘</span>Kamar</a>
+                    {% if request.user.employee.is_manager %}
+                        <p class="nav-section-label nav-section-spaced">Manajemen</p>
+                        <a href="{% url 'bookings:monthly_report' %}" class="nav-link"><span class="nav-icon">↗</span>Laporan</a>
+                        <a href="{% url 'dashboard:staff_list' %}" class="nav-link"><span class="nav-icon">◎</span>Staf &amp; Akun</a>
+                    {% endif %}
+                {% elif request.user.is_superuser %}
+                    <p class="nav-section-label">Platform</p>
+                    <a href="{% url 'dashboard:dashboard' %}" class="nav-link"><span class="nav-icon">◫</span>Dashboard Developer</a>
+                    <a href="{% url 'admin:index' %}" class="nav-link"><span class="nav-icon">↗</span>Django Admin</a>
                 {% endif %}
-            </ul>
+            </nav>
+
+            {% if request.user.employee %}
+                <div class="sidebar-hotel"><span class="sidebar-hotel-label">Hotel aktif</span><strong>{{ request.user.employee.hotel.name }}</strong></div>
+            {% endif %}
         </aside>
 
-        <!-- Main Content Area -->
         <main class="main-content">
-            <!-- Topbar -->
-            <header class="topbar" style="display: flex; justify-content: space-between; align-items: center; padding: 15px 30px; background: white; border-bottom: 1px solid #e2e8f0;">
-                
-                <!-- Kiri: Info Sambutan & Hotel -->
-                <div class="topbar-left">
-                    <span style="font-size: 1.05rem; color: #475569;">
-                        Selamat datang, <b style="color: #0f172a;">{{ request.user.first_name|default:request.user.username }}</b> 
-                        {% if request.user.employee %}
-                            <span style="color: #cbd5e1; margin: 0 10px;">|</span> 
-                            <span style="font-weight: 600; color: #3b82f6;">{{ request.user.employee.hotel.name }}</span>
-                        {% endif %}
-                    </span>
+            <header class="topbar">
+                <div class="topbar-start">
+                    <label class="menu-button" for="nav-toggle" aria-label="Buka navigasi"><span></span><span></span></label>
+                    <div>
+                        <p class="topbar-kicker">{{ request.user.employee.hotel.name|default:"Sohib Hotel" }}</p>
+                        <p class="topbar-welcome">Selamat datang, <strong>{{ request.user.first_name|default:request.user.username }}</strong></p>
+                    </div>
                 </div>
-
-                <!-- Kanan: Profil & Logout -->
-                <div class="topbar-right" style="display: flex; align-items: center; gap: 15px;">
-                    
-                    <!-- Tombol Profil -->
-                    <a href="{% url 'dashboard:profile' %}" class="profile-btn">
-                        👤 Pengaturan Profil
-                        <span style="font-size: 0.7rem; background: #cbd5e1; padding: 2px 6px; border-radius: 4px; color: #334155; margin-left: 5px;">
-                            {{ request.user.employee.get_role_display }}
-                        </span>
-                    </a>
-
-                    <!-- Form Logout -->
-                    <form method="post" action="{% url 'logout' %}" style="display:inline; margin: 0;">
-                        {% csrf_token %}
-                        <button type="submit" class="logout-btn">Keluar</button>
-                    </form>
+                <div class="topbar-actions">
+                    {% if request.user.employee %}
+                        <a href="{% url 'dashboard:profile' %}" class="account-link"><span class="account-avatar">{{ request.user.first_name|default:request.user.username|first|upper }}</span><span class="account-copy"><strong>{{ request.user.first_name|default:request.user.username }}</strong><small>{{ request.user.employee.get_role_display }}</small></span></a>
+                    {% elif request.user.is_superuser %}
+                        <a href="{% url 'admin:index' %}" class="account-link"><span class="account-avatar">A</span><span class="account-copy"><strong>Platform Admin</strong><small>Django Admin</small></span></a>
+                    {% endif %}
+                    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="logout-button">Keluar</button></form>
                 </div>
             </header>
 
-            <!-- Dynamic Content -->
-            <div class="content-wrapper" style="padding: 25px 30px;">
-                <h1 class="page-title" style="margin-top: 0; margin-bottom: 25px; color: #0f172a; border-bottom: 2px solid #f1f5f9; padding-bottom: 10px;">
-                    {% block page_title %}Judul Halaman{% endblock %}
-                </h1>
-                
-                {% block content %}
-                <!-- Konten unik tiap halaman akan masuk ke sini -->
-                {% endblock %}
+            <div class="content-wrapper">
+                {% block page_header %}<div class="page-heading"><h1>{% block page_title %}Dashboard{% endblock %}</h1></div>{% endblock %}
+                {% block content %}{% endblock %}
             </div>
         </main>
     </div>
-
 </body>
 </html>
