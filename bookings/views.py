@@ -1,14 +1,13 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
-from datetime import datetime, date, timedelta
+from datetime import datetime, date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import os
-import uuid
 from django.db import transaction
 from django.db.models import Sum, Prefetch # Tambahkan import ini untuk menghitung total
 from rooms.models import Room
-from .models import Guest, Booking, BookingItem, Payment, BookingAddon
+from .models import Booking, BookingItem, Payment
 from rooms.models import RoomCategory 
 from django.core.paginator import Paginator
 from django.db.models import Q
@@ -20,15 +19,17 @@ from django.db.models import Sum
 import calendar
 import openpyxl
 from dashboard.decorators import hotel_required, manager_required
-
-
-def operational_date():
-    """Return the hotel operational date used for same-day booking rules."""
-    current_time = timezone.localtime()
-    if current_time.hour < 12:
-        return current_time.date() - timedelta(days=1)
-    return current_time.date()
-
+from core.services import operational_date
+from .services import (
+    BookingAddonInput,
+    BookingLifecycleError,
+    BookingLineInput,
+    apply_booking_status_transition,
+    cancel_booking as cancel_booking_service,
+    create_booking as create_booking_service,
+    reschedule_booking,
+    transition_booking,
+)
 
 def format_rupiah(amount):
     """Return a whole-Rupiah amount using Indonesian thousand separators."""
@@ -107,19 +108,22 @@ def booking_list(request):
     }
     return render(request, 'bookings/list.html', context)
 
-# --- FUNGSI HAPUS (DELETE) ---
+# --- CANCELLATION: histori booking dan pembayaran tetap dipertahankan ---
 @login_required
 @hotel_required
-def delete_booking(request, pk):
+def cancel_booking(request, pk):
     hotel = request.user.employee.hotel
     booking = get_object_or_404(Booking, id=pk, hotel=hotel)
-    
+
     if request.method == 'POST':
-        # Data BookingItem dan Payment akan ikut terhapus otomatis karena 'on_delete=models.CASCADE' di model
-        booking.delete()
-        messages.success(request, f"Booking {booking.booking_reference} berhasil dihapus.")
+        try:
+            cancel_booking_service(hotel=hotel, booking_id=booking.id)
+        except BookingLifecycleError as exc:
+            messages.error(request, f'GAGAL: {exc}')
+            return redirect('bookings:detail_booking', pk=booking.id)
+        messages.success(request, f"Booking {booking.booking_reference} berhasil dibatalkan.")
         return redirect('bookings:booking_list')
-        
+
     return render(request, 'bookings/confirm_delete.html', {'booking': booking})
 
 
@@ -135,73 +139,38 @@ def edit_booking(request, pk):
         new_checkout_str = request.POST.get('check_out_date')
         new_checkin_str = request.POST.get('check_in_date')
         
-        # 1. Parsing Tanggal Check-out
         try:
             cout_date = datetime.strptime(new_checkout_str, '%Y-%m-%d').date()
-        except:
-            cout_date = booking.check_out_date
+        except (TypeError, ValueError):
+            messages.error(request, 'GAGAL: Format tanggal check-out tidak valid.')
+            return redirect('bookings:edit_booking', pk=pk)
 
-        # 2. Parsing Tanggal Check-in (Hanya jika status belum Check-in)
         if new_checkin_str and booking.status in ['PENDING', 'CONFIRMED']:
             try:
                 cin_date = datetime.strptime(new_checkin_str, '%Y-%m-%d').date()
-            except:
-                cin_date = booking.check_in_date
+            except (TypeError, ValueError):
+                messages.error(request, 'GAGAL: Format tanggal check-in tidak valid.')
+                return redirect('bookings:edit_booking', pk=pk)
         else:
-            cin_date = booking.check_in_date # Tetap pakai yang lama jika dilarang edit
+            cin_date = booking.check_in_date
 
-        # Validasi Logika Waktu Dasar
         if booking.status in ['PENDING', 'CONFIRMED'] and cin_date < min_check_in_date:
             messages.error(request, "GAGAL: Tanggal Check-in tidak boleh sebelum tanggal operasional.")
             return redirect('bookings:edit_booking', pk=pk)
-        if cout_date <= cin_date:
-            messages.error(request, "GAGAL: Tanggal Check-out harus setelah Check-in!")
+
+        try:
+            booking = reschedule_booking(
+                hotel=hotel,
+                booking_id=booking.id,
+                check_in_date=cin_date,
+                check_out_date=cout_date,
+                notes=notes,
+            )
+        except BookingLifecycleError as exc:
+            messages.error(request, f'GAGAL: {exc}')
             return redirect('bookings:edit_booking', pk=pk)
 
-        # 3. VALIDASI PENCEGAHAN DOUBLE BOOKING
-        # Mengecek apakah perubahan tanggal ini menabrak tamu lain
-        if cin_date != booking.check_in_date or cout_date != booking.check_out_date:
-            overlapping_rooms = []
-            
-            for item in booking.items.all():
-                if item.room: # Pastikan fisik kamar sudah ditentukan
-                    overlap = BookingItem.objects.filter(
-                        room=item.room,
-                        booking__check_in_date__lt=cout_date,
-                        booking__check_out_date__gt=cin_date,
-                    ).exclude(booking=booking) # PENTING: Jangan hitung booking ini sendiri
-                    
-                    # Kecualikan juga yang sudah batal/keluar
-                    overlap = overlap.exclude(booking__status__in=['CANCELED', 'CHECKED_OUT'])
-                    
-                    if overlap.exists():
-                        overlapping_rooms.append(item.room.room_number)
-            
-            if overlapping_rooms:
-                messages.error(request, f"GAGAL: Perubahan tanggal menabrak jadwal tamu lain di Kamar {', '.join(overlapping_rooms)}!")
-                return redirect('bookings:edit_booking', pk=pk)
-
-        # 4. SIMPAN PERUBAHAN TANGGAL & CATATAN
-        booking.check_in_date = cin_date
-        booking.check_out_date = cout_date
-        booking.notes = notes
-        
-        # 5. REKALKULASI TOTAL HARGA OTOMATIS
-        duration = (cout_date - cin_date).days
-        if duration < 1: duration = 1
-        
-        grand_total = 0
-        for item in booking.items.prefetch_related('addons').all():
-            # Tambah harga kamar x durasi baru
-            grand_total += float(item.price_per_night) * duration
-            
-            # Tambah harga setiap addon x durasi baru
-            for addon in item.addons.all():
-                grand_total += float(addon.price) * addon.qty * duration
-                
-        booking.total_amount = grand_total
-        booking.save()
-        
+        duration = (booking.check_out_date - booking.check_in_date).days
         messages.success(request, f"Jadwal diperbarui. Total tagihan disesuaikan otomatis untuk {duration} malam.")
         return redirect('bookings:detail_booking', pk=booking.id)
         
@@ -309,57 +278,33 @@ def add_booking(request):
                     addon_qty = int(addon_qtys[addon_index])
                     if addon_price < 0 or addon_qty < 1:
                         raise ValueError
-                    addons.append((addon_name, addon_price, addon_qty))
-                booking_lines.append((rooms_by_id[parsed_room_id], price, guest_names[index].strip(), addons))
+                    addons.append(BookingAddonInput(
+                        name=addon_name,
+                        price=addon_price,
+                        qty=addon_qty,
+                    ))
+                room = rooms_by_id[parsed_room_id]
+                booking_lines.append(BookingLineInput(
+                    room_category=room.category,
+                    room=room,
+                    price_per_night=price,
+                    guest_name=guest_names[index].strip(),
+                    addons=tuple(addons),
+                ))
         except (InvalidOperation, TypeError, ValueError):
             return render_form('GAGAL: Harga kamar atau data tambahan tidak valid.', **form_values)
 
-        duration_days = (cout_date - cin_date).days
-        overlap_room_ids = set(BookingItem.objects.filter(
-            room_id__in=parsed_room_ids,
-            booking__check_in_date__lt=cout_date,
-            booking__check_out_date__gt=cin_date,
-        ).exclude(booking__status__in=['CANCELED', 'CHECKED_OUT']).values_list('room_id', flat=True))
-        if overlap_room_ids:
-            overlapping_rooms = [rooms_by_id[item_id].room_number for item_id in parsed_room_ids if item_id in overlap_room_ids]
-            return render_form(f"GAGAL: Kamar nomor {', '.join(overlapping_rooms)} sudah dibooking pada tanggal tersebut!", **form_values)
-
-        # All writes are atomic, so a failed request cannot leave a partial booking behind.
-        with transaction.atomic():
-            locked_rooms = Room.objects.select_for_update().filter(
-                id__in=parsed_room_ids, hotel=hotel, operational_status='READY'
+        try:
+            booking = create_booking_service(
+                hotel=hotel,
+                first_name=first_name,
+                phone=phone,
+                check_in_date=cin_date,
+                check_out_date=cout_date,
+                lines=booking_lines,
             )
-            if locked_rooms.count() != len(parsed_room_ids):
-                return render_form('GAGAL: Status salah satu kamar berubah. Silakan pilih ulang kamar.', **form_values)
-            if BookingItem.objects.filter(
-                room_id__in=parsed_room_ids,
-                booking__check_in_date__lt=cout_date,
-                booking__check_out_date__gt=cin_date,
-            ).exclude(booking__status__in=['CANCELED', 'CHECKED_OUT']).exists():
-                return render_form('GAGAL: Salah satu kamar baru saja dibooking oleh pengguna lain.', **form_values)
-
-            guest, _ = Guest.objects.get_or_create(phone=phone, hotel=hotel, defaults={'first_name': first_name})
-            booking = Booking.objects.create(
-                hotel=hotel, guest=guest,
-                booking_reference=f"BKG{timezone.now().strftime('%Y%m%d')}{str(uuid.uuid4())[:8].upper()}",
-                check_in_date=cin_date, check_out_date=cout_date,
-                status='PENDING', total_amount=Decimal('0'), source='Walk-in',
-            )
-            grand_total = Decimal('0')
-            for room, price, guest_name, addons in booking_lines:
-                booking_item = BookingItem.objects.create(
-                    booking=booking, room_category=room.category, room=room,
-                    price_per_night=price, guest_name=guest_name,
-                )
-                grand_total += price * duration_days
-                for addon_name, addon_price, addon_qty in addons:
-                    BookingAddon.objects.create(
-                        booking_item=booking_item, name=addon_name,
-                        price=addon_price, qty=addon_qty,
-                    )
-                    grand_total += addon_price * addon_qty * duration_days
-            booking.total_amount = grand_total
-            booking.save(update_fields=['total_amount'])
+        except BookingLifecycleError as exc:
+            return render_form(f'GAGAL: {exc}', **form_values)
 
         return redirect('bookings:detail_booking', pk=booking.id)
 
@@ -375,20 +320,24 @@ def add_booking(request):
 @hotel_required
 @require_POST
 def action_check_in(request, pk):
-    booking = get_object_or_404(Booking, id=pk, hotel=request.user.employee.hotel)
-    if booking.status == 'CONFIRMED': # Hanya yang sudah lunas/DP yang boleh masuk
-        booking.status = 'CHECKED_IN'
-        booking.save()
+    hotel = request.user.employee.hotel
+    booking = get_object_or_404(Booking, id=pk, hotel=hotel)
+    try:
+        transition_booking(hotel=hotel, booking_id=booking.id, target_status='CHECKED_IN')
+    except BookingLifecycleError as exc:
+        messages.error(request, f'GAGAL: {exc}')
     return redirect('bookings:detail_booking', pk=pk)
 
 @login_required
 @hotel_required
 @require_POST
 def action_check_out(request, pk):
-    booking = get_object_or_404(Booking, id=pk, hotel=request.user.employee.hotel)
-    if booking.status == 'CHECKED_IN':
-        booking.status = 'CHECKED_OUT'
-        booking.save()
+    hotel = request.user.employee.hotel
+    booking = get_object_or_404(Booking, id=pk, hotel=hotel)
+    try:
+        transition_booking(hotel=hotel, booking_id=booking.id, target_status='CHECKED_OUT')
+    except BookingLifecycleError as exc:
+        messages.error(request, f'GAGAL: {exc}')
     return redirect('bookings:detail_booking', pk=pk)
 
 
@@ -513,8 +462,7 @@ def add_payment(request, pk):
             payment_type=payment_type,
         )
         if payment_type != 'REFUND' and booking.status == 'PENDING':
-            booking.status = 'CONFIRMED'
-            booking.save(update_fields=['status'])
+            apply_booking_status_transition(booking, 'CONFIRMED')
         messages.success(request, 'Pembayaran berhasil dicatat.')
 
     return redirect('bookings:detail_booking', pk=pk)

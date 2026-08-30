@@ -1,8 +1,11 @@
 # dashboard/views.py
 from django.contrib.auth.decorators import login_required
-from django.utils import timezone
 from datetime import timedelta
 from rooms.models import Room
+from rooms.services.availability import (
+    get_category_availability,
+    inventory_items_for_stay,
+)
 from bookings.models import Booking, BookingItem
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
@@ -13,6 +16,7 @@ from django.views.decorators.http import require_POST
 from django.db.models import Prefetch
 from .decorators import hotel_required, manager_required
 from core.models import Employee
+from core.services import operational_date
 
 @login_required
 def dashboard_home(request):
@@ -26,19 +30,13 @@ def dashboard_home(request):
     # =========================================================
     # LOGIKA WAKTU INDUSTRI PERHOTELAN (OPERATIONAL DATE)
     # =========================================================
-    current_time = timezone.localtime()
-    
-    # Jika masih di bawah jam 12 siang, maka tanggal operasional = H-1 (Kemarin)
-    if current_time.hour < 12:
-        operational_date = current_time.date() - timedelta(days=1)
-    else:
-        operational_date = current_time.date()
+    current_operational_date = operational_date()
 
     # Gunakan operational_date, bukan current_date kalender!
     # Tambahkan prefetch_related agar query nomor kamar di HTML nanti tidak berat (N+1 Problem)
     arrivals_today = Booking.objects.filter(
         hotel=hotel, 
-        check_in_date=operational_date
+        check_in_date=current_operational_date
     ).exclude(status__in=['CANCELED', 'CHECKED_IN', 'CHECKED_OUT']).prefetch_related(
         Prefetch('items', queryset=BookingItem.objects.select_related('room', 'room_category').order_by(
             'room_category__name', 'room__room_number'
@@ -47,7 +45,7 @@ def dashboard_home(request):
     
     departures_today = Booking.objects.filter(
         hotel=hotel, 
-        check_out_date=operational_date, 
+        check_out_date=current_operational_date,
         status='CHECKED_IN'
     ).prefetch_related(
         Prefetch('items', queryset=BookingItem.objects.select_related('room', 'room_category').order_by(
@@ -56,16 +54,11 @@ def dashboard_home(request):
     )
     
     # Kamar yang aktif di tanggal operasional ini
-    active_bookings = Booking.objects.filter(
+    active_items = list(inventory_items_for_stay(
         hotel=hotel,
-        check_in_date__lte=operational_date,
-        check_out_date__gt=operational_date
-    ).exclude(status__in=['CANCELED', 'CHECKED_OUT'])
-
-    active_items = list(BookingItem.objects.filter(
-        booking__in=active_bookings,
-        room__isnull=False
-    ).select_related('booking', 'room', 'booking__guest'))
+        check_in_date=current_operational_date,
+        check_out_date=current_operational_date + timedelta(days=1),
+    ).filter(room__isnull=False).select_related('booking', 'room', 'booking__guest'))
 
     # ==========================================
     # LOGIKA UNTUK ROOM RACK / GRID (BARIS 2)
@@ -75,11 +68,18 @@ def dashboard_home(request):
     ))
     room_booking_map = {item.room.id: item for item in active_items}
     occupied_room_ids = set(room_booking_map)
-    occupied_rooms_count = len(occupied_room_ids)
-    available_rooms_count = sum(
-        room.operational_status == 'READY' and room.id not in occupied_room_ids
-        for room in rooms
-    )
+    categories = {room.category_id: room.category for room in rooms}
+    availability = [
+        get_category_availability(
+            hotel=hotel,
+            room_category=category,
+            check_in_date=current_operational_date,
+            check_out_date=current_operational_date + timedelta(days=1),
+        )[0]
+        for category in categories.values()
+    ]
+    occupied_rooms_count = sum(day.reserved_units for day in availability)
+    available_rooms_count = sum(day.available_units for day in availability)
 
     room_grid = []
     for room in rooms:
@@ -108,7 +108,7 @@ def dashboard_home(request):
 
     context = {
         # Tampilkan tanggal operasional di judul agar user tahu posisi tanggal sistem
-        'operational_date': operational_date, 
+        'operational_date': current_operational_date,
         'hotel_name': hotel.name,
         'available_rooms': available_rooms_count,
         'occupied_rooms': occupied_rooms_count,

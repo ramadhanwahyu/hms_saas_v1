@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db.models.deletion import ProtectedError
 from django.db.models import Count
+from django.db import transaction
 from decimal import Decimal, ROUND_HALF_UP
 from bookings.models import BookingItem
 from dashboard.decorators import hotel_required
@@ -60,12 +61,13 @@ def room_add(request):
             messages.error(request, f"Gagal: Kamar nomor {room_number} sudah ada!")
         else:
             category = get_object_or_404(RoomCategory, id=category_id, hotel=hotel)
-            Room.objects.create(
-                hotel=hotel,
-                room_number=room_number,
-                category=category,
-                operational_status=status
-            )
+            with transaction.atomic():
+                Room.objects.create(
+                    hotel=hotel,
+                    room_number=room_number,
+                    category=category,
+                    operational_status=status
+                )
             messages.success(request, f"Kamar {room_number} berhasil ditambahkan.")
             return redirect('rooms:room_list')
             
@@ -92,10 +94,11 @@ def room_edit(request, pk):
         if new_room_number != room.room_number and Room.objects.filter(hotel=hotel, room_number=new_room_number).exists():
             messages.error(request, f"Gagal: Kamar nomor {new_room_number} sudah dipakai!")
         else:
-            room.room_number = new_room_number
-            room.category = get_object_or_404(RoomCategory, id=category_id, hotel=hotel)
-            room.operational_status = status
-            room.save()
+            with transaction.atomic():
+                room.room_number = new_room_number
+                room.category = get_object_or_404(RoomCategory, id=category_id, hotel=hotel)
+                room.operational_status = status
+                room.save()
             
             messages.success(request, f"Kamar {new_room_number} berhasil diperbarui.")
             return redirect('rooms:room_list')
@@ -117,7 +120,8 @@ def room_delete(request, pk):
     if request.method == 'POST':
         # Catatan: Hati-hati, jika kamar ini pernah dibooking (ada di BookingItem), 
         # maka data BookingItem.room akan menjadi NULL karena 'on_delete=models.SET_NULL'
-        room.delete()
+        with transaction.atomic():
+            room.delete()
         messages.success(request, f"Kamar {room.room_number} berhasil dihapus.")
         return redirect('rooms:room_list')
         

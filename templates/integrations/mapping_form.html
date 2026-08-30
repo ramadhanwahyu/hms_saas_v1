@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}{{ action }} Mapping - Sohib Hotel{% endblock %}
+{% block page_header %}{% endblock %}
+{% block content %}
+<div class="integration-page integration-form-page">
+  <section class="integration-hero"><div><p class="dashboard-eyebrow">{{ connection.display_name }}</p><h2>{{ action }} room type mapping</h2><p>Hubungkan kategori kamar internal dengan identitas room type milik provider.</p></div><a href="{% url 'integrations:connection_detail' connection.id %}" class="button-secondary">Kembali</a></section>
+  <section class="card integration-form-card"><form method="post" class="integration-form">{% csrf_token %}{% if form.non_field_errors %}<div class="integration-alert integration-alert-error">{{ form.non_field_errors }}</div>{% endif %}{% for field in form %}<div class="form-group {% if field.field.widget.input_type == 'checkbox' %}integration-checkbox{% endif %}">{{ field.label_tag }}{{ field }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}{% for error in field.errors %}<small class="integration-field-error">{{ error }}</small>{% endfor %}</div>{% endfor %}<div class="integration-form-actions"><a href="{% url 'integrations:connection_detail' connection.id %}" class="button-secondary">Batal</a><button type="submit" class="btn-primary">Simpan mapping</button></div></form></section>
+</div>
+{% endblock %}

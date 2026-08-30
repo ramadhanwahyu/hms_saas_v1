@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}Fake Reservation Simulator - Sohib Hotel{% endblock %}
+{% block page_header %}{% endblock %}
+{% block content %}
+<div class="integration-page integration-form-page">
+  <section class="integration-hero"><div><p class="dashboard-eyebrow">Fake Provider</p><h2>Reservation simulator</h2><p>Buat event reservation untuk menguji inbox, mapping, booking lifecycle, dan worker tanpa akun provider nyata.</p></div><a href="{% url 'integrations:connection_detail' connection.id %}" class="button-secondary">Kembali</a></section>
+  <section class="card integration-form-card"><form method="post" class="integration-form">{% csrf_token %}{% if form.non_field_errors %}<div class="integration-alert integration-alert-error">{{ form.non_field_errors }}</div>{% endif %}{% for field in form %}<div class="form-group">{{ field.label_tag }}{{ field }}{% for error in field.errors %}<small class="integration-field-error">{{ error }}</small>{% endfor %}</div>{% endfor %}<p>Cancellation hanya membutuhkan Reservation ID dan revision. Event disimpan sebagai PENDING; tidak diproses langsung oleh request ini.</p><div class="integration-form-actions"><a href="{% url 'integrations:connection_detail' connection.id %}" class="button-secondary">Batal</a><button type="submit" class="btn-primary">Simpan fake event</button></div></form></section>
+</div>
+{% endblock %}

@@ -28,6 +28,8 @@ urlpatterns = [
     path('bookings/', include('bookings.urls')),
 
     path('rooms/', include('rooms.urls')),
+
+    path('integrations/', include('integrations.urls')),
     
     path('', include('dashboard.urls')),
 ]

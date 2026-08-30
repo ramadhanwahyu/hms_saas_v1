@@ -26,3 +26,8 @@ class BookingAdmin(admin.ModelAdmin):
     
     # Memanggil inline untuk ditampilkan di halaman form Booking
     inlines = [BookingItemInline, PaymentInline]
+
+    def has_delete_permission(self, request, obj=None):
+        # Histori reservasi dan pembayaran dibatalkan melalui lifecycle,
+        # bukan dihapus secara fisik dari alur operasional maupun admin.
+        return False

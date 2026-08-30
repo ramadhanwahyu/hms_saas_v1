@@ -1,16 +1,16 @@
 {% extends 'base.html' %}
-{% block title %}Hapus Booking{% endblock %}
-{% block page_title %}Konfirmasi Penghapusan{% endblock %}
+{% block title %}Batalkan Booking{% endblock %}
+{% block page_title %}Konfirmasi Pembatalan{% endblock %}
 {% block content %}
 <div class="card" style="max-width: 500px; margin: 0 auto; text-align: center;">
-    <h3 style="color: #ef4444; margin-bottom: 15px;">Peringatan!</h3>
-    <p>Apakah Anda yakin ingin menghapus booking <b>{{ booking.booking_reference }}</b> atas nama <b>{{ booking.guest.first_name }}</b>?</p>
-    <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 20px;">Semua data kamar dan pembayaran terkait akan ikut terhapus secara permanen.</p>
+    <h3 style="color: #ef4444; margin-bottom: 15px;">Batalkan reservasi?</h3>
+    <p>Apakah Anda yakin ingin membatalkan booking <b>{{ booking.booking_reference }}</b> atas nama <b>{{ booking.guest.first_name }}</b>?</p>
+    <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 20px;">Data kamar dan pembayaran tetap disimpan sebagai histori. Pembayaran yang perlu dikembalikan harus dicatat sebagai refund.</p>
     
     <form method="POST">
         {% csrf_token %}
         <a href="{% url 'bookings:booking_list' %}" class="btn-primary" style="background-color: #64748b; text-decoration: none; margin-right: 10px;">Batal</a>
-        <button type="submit" class="btn-primary" style="background-color: #ef4444;">Ya, Hapus Permanen</button>
+        <button type="submit" class="btn-primary" style="background-color: #ef4444;">Ya, Batalkan Booking</button>
     </form>
 </div>
 {% endblock %}

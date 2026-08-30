@@ -19,7 +19,7 @@
         * { box-sizing: border-box; }
         html, body { margin: 0; padding: 0; }
         body {
-            color: #262220;
+            color: #1c2536;
             font-family: 'Helvetica Neue', Arial, sans-serif;
             font-size: 9.5pt;
             line-height: 1.5;
@@ -27,7 +27,7 @@
         }
         h1, h2, h3, p { margin: 0; }
         .text-right { text-align: right; }
-        .muted { color: #948b7f; }
+        .muted { color: #8892a4; }
         .serif { font-family: Georgia, 'Times New Roman', serif; }
 
         /* ============ HEADER ============ */
@@ -36,19 +36,21 @@
             justify-content: space-between;
             align-items: flex-start;
             padding-bottom: 26px;
-            border-bottom: 2.5px solid #b8935a;
+            border-bottom: 2.5px solid #2455d6;
         }
+        .hotel-brand { display: flex; align-items: flex-start; gap: 14px; }
+        .brand-bar { width: 4px; height: 46px; margin-top: 4px; border-radius: 2px; background: linear-gradient(180deg, #2455d6, #6a94f2); flex-shrink: 0; }
         .hotel-name {
             font-family: Georgia, 'Times New Roman', serif;
             font-size: 25pt;
             font-weight: normal;
             letter-spacing: .2px;
             line-height: 1.18;
-            color: #1c1815;
+            color: #101828;
         }
         .hotel-contact {
             margin-top: 9px;
-            color: #948b7f;
+            color: #8892a4;
             font-size: 8.3pt;
             letter-spacing: .15px;
         }
@@ -60,23 +62,27 @@
             padding-top: 3px;
         }
         .invoice-kicker {
-            color: #b8935a;
+            color: #2455d6;
             font-size: 7.4pt;
             font-weight: bold;
             letter-spacing: 2.6px;
             text-transform: uppercase;
         }
         .invoice-number {
-            margin-top: 8px;
+            display: inline-block;
+            margin-top: 9px;
+            padding: 7px 14px;
+            border-radius: 6px;
+            background: #2455d6;
             font-family: Georgia, 'Times New Roman', serif;
-            font-size: 16.5pt;
-            color: #1c1815;
-            letter-spacing: .2px;
+            font-size: 14.5pt;
+            color: #ffffff;
+            letter-spacing: .3px;
             white-space: nowrap;
         }
         .invoice-issued {
-            margin-top: 7px;
-            color: #948b7f;
+            margin-top: 9px;
+            color: #8892a4;
             font-size: 8pt;
             white-space: nowrap;
         }
@@ -91,22 +97,22 @@
             letter-spacing: .8px;
             text-transform: uppercase;
         }
-        .badge-paid   { color: #1e7a52; border-color: #9fd0b8; background: #f1faf5; }
-        .badge-due    { color: #a5661a; border-color: #ecc691; background: #fdf7ec; }
-        .badge-refund { color: #b1483f; border-color: #eab6b0; background: #fdf3f2; }
+        .badge-paid   { color: #0f8a5f; border-color: #a7e0c6; background: #eefbf4; }
+        .badge-due    { color: #b7791f; border-color: #f0d49c; background: #fdf6e8; }
+        .badge-refund { color: #c0362c; border-color: #f0c0bb; background: #fdefee; }
 
         /* ============ META STRIP ============ */
         .meta-strip {
             display: flex;
             margin-top: 28px;
             padding: 20px 0;
-            border-bottom: 1px solid #e7e1d6;
+            border-bottom: 1px solid #e4e8f0;
         }
         .meta-col { width: 50%; }
-        .meta-col + .meta-col { padding-left: 26px; border-left: 1px solid #e7e1d6; }
+        .meta-col + .meta-col { padding-left: 26px; border-left: 1px solid #e4e8f0; }
         .eyebrow {
             margin-bottom: 8px;
-            color: #b8935a;
+            color: #2455d6;
             font-size: 7pt;
             font-weight: bold;
             letter-spacing: 1.6px;
@@ -115,27 +121,27 @@
         .guest-name {
             font-family: Georgia, 'Times New Roman', serif;
             font-size: 13.5pt;
-            color: #1c1815;
+            color: #101828;
         }
         .detail-line {
             margin-top: 5px;
-            color: #787063;
+            color: #667085;
             font-size: 8.4pt;
         }
         .stay-length {
             font-size: 13.5pt;
-            color: #1c1815;
+            color: #101828;
             font-weight: bold;
         }
-        .stay-length small { font-size: 8.3pt; color: #948b7f; font-weight: normal; }
+        .stay-length small { font-size: 8.3pt; color: #8892a4; font-weight: normal; }
         .stay-dates {
             display: flex; justify-content: flex-start; gap: 34px;
             margin-top: 12px;
         }
         .stay-dates span, .stay-dates strong { display: block; }
-        .stay-dates span { color: #a49a8c; font-size: 7.4pt; letter-spacing: .4px; text-transform: uppercase; }
-        .stay-dates strong { margin-top: 3px; color: #2c2621; font-size: 9.4pt; font-weight: bold; }
-        .stay-dates .arrow { color: #cdbf9f; font-size: 11pt; padding-top: 10px; }
+        .stay-dates span { color: #98a2b3; font-size: 7.4pt; letter-spacing: .4px; text-transform: uppercase; }
+        .stay-dates strong { margin-top: 3px; color: #1c2536; font-size: 9.4pt; font-weight: bold; }
+        .stay-dates .arrow { color: #a9c0f5; font-size: 11pt; padding-top: 10px; }
 
         /* ============ SECTION HEADING ============ */
         .section-heading {
@@ -144,20 +150,20 @@
             margin-bottom: 12px;
         }
         .section-heading h2 {
-            color: #1c1815;
+            color: #101828;
             font-family: Georgia, 'Times New Roman', serif;
             font-size: 14.5pt;
             font-weight: normal;
         }
         .section-heading .eyebrow { margin-bottom: 4px; }
-        .section-meta { color: #948b7f; font-size: 8.3pt; }
+        .section-meta { color: #8892a4; font-size: 8.3pt; }
 
         /* ============ ITEMS TABLE ============ */
         .items { width: 100%; border-collapse: collapse; }
         .items thead th {
             padding: 0 0 9px;
-            border-bottom: 1.5px solid #1c1815;
-            color: #6e665a;
+            border-bottom: 1.5px solid #2455d6;
+            color: #667085;
             font-size: 7.1pt;
             font-weight: bold;
             letter-spacing: 1px;
@@ -166,13 +172,13 @@
         }
         .items th.right, .items td.right { text-align: right; }
         .items th.center, .items td.center { text-align: center; }
-        .items td { padding: 13px 0; border-bottom: 1px solid #ece7dc; vertical-align: top; font-variant-numeric: tabular-nums; }
+        .items td { padding: 13px 0; border-bottom: 1px solid #edf0f5; vertical-align: top; font-variant-numeric: tabular-nums; }
         .items td:not(:first-child) { padding-left: 10px; }
-        .room-name { color: #1c1815; font-size: 10pt; font-weight: bold; }
-        .room-detail { display: block; margin-top: 3px; color: #a49a8c; font-size: 8.1pt; }
-        .addon-row td { padding-top: 10px; padding-bottom: 10px; color: #948b7f; font-size: 8.3pt; font-style: italic; }
-        .addon-row td:first-child::before { content: "＋"; color: #b8935a; font-style: normal; margin-right: 7px; }
-        .items tbody tr:last-child td { border-bottom: 1.5px solid #1c1815; }
+        .room-name { color: #101828; font-size: 10pt; font-weight: bold; }
+        .room-detail { display: block; margin-top: 3px; color: #98a2b3; font-size: 8.1pt; }
+        .addon-row td { padding-top: 10px; padding-bottom: 10px; color: #8892a4; font-size: 8.3pt; font-style: italic; }
+        .addon-row td:first-child::before { content: "＋"; color: #2455d6; font-style: normal; margin-right: 7px; }
+        .items tbody tr:last-child td { border-bottom: 1.5px solid #2455d6; }
         .empty-row td { padding: 22px 0; text-align: center; }
 
         /* ============ SUMMARY ============ */
@@ -183,54 +189,119 @@
         }
         .summary { width: 46%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
         .summary td { padding: 12px 0; font-size: 9pt; }
-        .summary tr:not(:last-child) td { border-bottom: 1px solid #ece7dc; }
-        .summary .label { color: #78706f; }
-        .summary .value { color: #1c1815; font-weight: bold; text-align: right; }
-        .summary .paid .label, .summary .paid .value { color: #1e7a52; }
+        .summary tr:not(:last-child) td { border-bottom: 1px solid #edf0f5; }
+        .summary .label { color: #667085; }
+        .summary .value { color: #101828; font-weight: bold; text-align: right; }
+        .summary .paid .label, .summary .paid .value { color: #0f8a5f; }
         .summary .balance td {
             padding-top: 18px;
             border-bottom: none !important;
-            border-top: 1.5px solid #1c1815;
+            border-top: 1.5px solid #2455d6;
         }
         .summary .balance .label {
-            color: #1c1815; font-size: 8.6pt; text-transform: uppercase; letter-spacing: 1px; font-weight: bold;
+            color: #101828; font-size: 8.6pt; text-transform: uppercase; letter-spacing: 1px; font-weight: bold;
         }
-        .summary .balance .value { font-size: 14pt; color: #a5661a; }
-        .summary .balance.paid-off .value { color: #1e7a52; }
-        .summary .balance.refund .value { color: #b1483f; }
+        .summary .balance .value { font-size: 14pt; color: #2455d6; }
+        .summary .balance.paid-off .value { color: #0f8a5f; }
+        .summary .balance.refund .value { color: #c0362c; }
 
         /* ============ FOOTER NOTE ============ */
         .closing-group {
             margin-top: 30px;
             padding-top: 20px;
-            border-top: 1px solid #e7e1d6;
+            border-top: 1px solid #e4e8f0;
             text-align: center;
         }
         .closing-thanks {
-            color: #1c1815;
+            color: #101828;
             font-family: Georgia, 'Times New Roman', serif;
             font-size: 10.5pt;
             font-style: italic;
         }
         .closing-legal {
             margin-top: 6px;
-            color: #a49a8c;
+            color: #98a2b3;
             font-size: 7.8pt;
             line-height: 1.6;
         }
         .closing-meta {
             margin-top: 10px;
-            color: #c3bbae;
+            color: #c3c9d6;
             font-size: 7.2pt;
             letter-spacing: .3px;
         }
+
+        /* Premium visual refinement: preserve the existing document layout. */
+        body { color: #1a2d43; background: #ffffff; }
+        .invoice-header {
+            padding: 24px 26px 22px;
+            border: 0;
+            border-radius: 10px;
+            color: #ffffff;
+            background: #102d4d;
+            box-shadow: 0 5px 14px rgba(15, 42, 72, .12);
+        }
+        .brand-bar { width: 5px; height: 51px; margin-top: 2px; border-radius: 4px; background: #d6ab64; }
+        .hotel-name { color: #ffffff; letter-spacing: -.2px; }
+        .hotel-contact { color: #c7d6e5; }
+        .invoice-kicker { color: #e8c98f; }
+        .invoice-number { padding: 7px 12px; border: 1px solid #d8e7f5; border-radius: 6px; color: #173b61; background: #ffffff; box-shadow: none; }
+        .invoice-issued { color: #c7d6e5; }
+        .badge { margin-top: 9px; box-shadow: none; }
+
+        .meta-strip { margin-top: 22px; padding: 17px 20px; border: 1px solid #dce5ee; border-radius: 9px; background: #f8fafc; }
+        .meta-col + .meta-col { border-left-color: #dce5ee; }
+        .eyebrow { color: #2c6faa; }
+        .guest-name, .stay-length { color: #18314d; }
+        .detail-line { color: #6b7d90; }
+        .stay-dates { gap: 30px; }
+        .stay-dates strong { color: #233e5b; }
+        .stay-dates .arrow { color: #5e94c9; }
+
+        .section-heading { margin-top: 28px; margin-bottom: 11px; }
+        .section-heading h2 { color: #18314d; }
+        .section-meta { color: #75879a; }
+        .items { border-collapse: separate; border-spacing: 0; }
+        .items thead th { padding: 10px 12px; border-top: 1px solid #d4e0eb; border-bottom: 1px solid #d4e0eb; color: #45637d; background: #edf4fa; }
+        .items thead th:first-child { border-left: 1px solid #d4e0eb; border-radius: 7px 0 0 0; }
+        .items thead th:last-child { border-right: 1px solid #d4e0eb; border-radius: 0 7px 0 0; }
+        .items td { padding: 13px 12px; border-bottom: 1px solid #e2e9f0; }
+        .items td:not(:first-child) { padding-left: 12px; }
+        .items .room-row { background: #ffffff; }
+        .items .room-row:first-child td { border-top: 0; }
+        .room-name { color: #18314d; }
+        .room-detail { color: #7e8d9d; }
+        .addon-row td { color: #718196; background: #fbfcfe; }
+        .addon-row td:first-child::before { color: #2c6faa; }
+        .items tbody tr:last-child td { border-bottom: 1px solid #d4e0eb; }
+
+        .summary-area { margin-top: 20px; }
+        .summary { width: 47%; overflow: hidden; border: 1px solid #d6e1eb; border-radius: 8px; background: #ffffff; }
+        .summary td { padding: 10px 13px; }
+        .summary tr:not(:last-child) td { border-bottom-color: #e3eaf1; }
+        .summary .label { color: #667b90; }
+        .summary .value { color: #18314d; }
+        .summary .balance td { padding-top: 14px; padding-bottom: 14px; border-top: 0; color: #ffffff; background: #173d66; }
+        .summary .balance .label { color: #d9e8f6; }
+        .summary .balance .value { color: #ffffff; }
+        .summary .balance.paid-off td { background: #187653; }
+        .summary .balance.refund td { background: #fff0ef; }
+        .summary .balance.refund .label, .summary .balance.refund .value { color: #b54747; }
+
+        .closing-group { margin-top: 28px; padding: 15px 18px; border: 1px solid #e3e8ee; border-left: 3px solid #d6ab64; border-radius: 7px; background: #fbfaf7; }
+        .closing-thanks { color: #253c56; }
+        .closing-legal { color: #79899a; }
+        .closing-meta { color: #9ca8b5; }
     </style>
 </head>
 <body>
     <header class="invoice-header">
-        <div>
-            <h1 class="hotel-name">{{ hotel.name }}</h1>
-            <p class="hotel-contact">{{ hotel.address }} &nbsp;•&nbsp; {{ hotel.phone }}{% if hotel.email %} &nbsp;•&nbsp; {{ hotel.email }}{% endif %}</p>
+        <div class="hotel-brand">
+            <span class="brand-bar"></span>
+            <div>
+                <h1 class="hotel-name">{{ hotel.name }}</h1>
+                <p class="hotel-contact">{{ hotel.address }} &nbsp;•&nbsp; {{ hotel.phone }}{% if hotel.email %} &nbsp;•&nbsp; {{ hotel.email }}{% endif %}</p>
+            </div>
         </div>
         <div class="header-right">
             <p class="invoice-kicker">Invoice</p>

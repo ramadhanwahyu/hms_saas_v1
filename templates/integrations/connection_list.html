@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Integrasi Distribusi - Sohib Hotel{% endblock %}
+{% block page_header %}{% endblock %}
+{% block content %}
+<div class="integration-page">
+  <section class="integration-hero"><div><p class="dashboard-eyebrow">Distribusi eksternal</p><h2>Integrasi distribusi</h2><p>Hubungkan hotel ke channel manager, OTA langsung, atau provider lain. Hotel tetap dapat berjalan sepenuhnya manual tanpa koneksi.</p></div><a href="{% url 'integrations:connection_create' %}" class="btn-primary">+ Tambah koneksi</a></section>
+  {% if messages %}{% for message in messages %}<div class="integration-alert integration-alert-{{ message.tags|default:'success' }}">{{ message }}</div>{% endfor %}{% endif %}
+  <section class="integration-card-grid">
+    {% for connection in connections %}
+      <article class="card integration-connection-card">
+        <div class="integration-card-heading"><div><span class="integration-kind">{{ connection.get_provider_type_display }}</span><h3>{{ connection.display_name }}</h3></div><span class="integration-status {% if connection.is_active %}is-active{% endif %}">{% if connection.is_active %}Aktif{% else %}Nonaktif{% endif %}</span></div>
+        <dl class="integration-summary"><div><dt>Adapter</dt><dd>{{ connection.provider_code }}</dd></div><div><dt>Property ID</dt><dd>{{ connection.external_property_id }}</dd></div><div><dt>Room mapping</dt><dd>{{ connection.mapping_count }}</dd></div><div><dt>Environment</dt><dd>{{ connection.get_environment_display }}</dd></div></dl>
+        {% with problem_count=connection.attention_count|add:connection.inbound_problem_count|add:connection.outbound_problem_count %}<p class="integration-health {% if problem_count %}has-problem{% endif %}">{% if problem_count %}{{ problem_count }} item memerlukan perhatian{% else %}Tidak ada masalah sinkronisasi tercatat{% endif %}</p>{% endwith %}
+        <a href="{% url 'integrations:connection_detail' connection.id %}" class="button-secondary">Buka koneksi</a>
+      </article>
+    {% empty %}
+      <article class="card integration-empty"><h3>Hotel ini belum memakai integrasi distribusi</h3><p>Operasional manual tetap berfungsi normal. Tambahkan koneksi ketika hotel siap memakai channel manager atau OTA yang didukung.</p><a href="{% url 'integrations:connection_create' %}" class="btn-primary">Tambah koneksi pertama</a></article>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

@@ -87,4 +87,9 @@ class BookingAddon(models.Model):
     qty = models.PositiveIntegerField(default=1)
 
     def __str__(self):
-        return f"{self.name} (x{self.qty}) - {self.booking_item.room.room_number}"
+        room_label = (
+            self.booking_item.room.room_number
+            if self.booking_item.room_id
+            else self.booking_item.room_category.name
+        )
+        return f"{self.name} (x{self.qty}) - {room_label}"

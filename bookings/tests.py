@@ -1,10 +1,21 @@
+from datetime import date, timedelta
 from decimal import Decimal
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
 from bookings.models import Booking, BookingItem, Guest, Payment
+from bookings.services import (
+    BookingAddonInput,
+    BookingLifecycleError,
+    BookingLineInput,
+    cancel_booking,
+    create_booking,
+    reschedule_booking,
+    transition_booking,
+)
 from core.models import Employee, Hotel
+from core.services import operational_date
 from rooms.models import Room, RoomCategory
 
 
@@ -361,6 +372,24 @@ class AddBookingValidationTests(TestCase):
         self.assertEqual(response.context['available_rooms'], 1)
         self.assertEqual(response.context['occupied_rooms'], 0)
 
+    def test_dashboard_counts_unassigned_booking_item_as_reserved_inventory(self):
+        booking = self.create_booking('CONFIRMED')
+        current_operational_date = operational_date()
+        booking.check_in_date = current_operational_date
+        booking.check_out_date = current_operational_date + timedelta(days=1)
+        booking.save(update_fields=['check_in_date', 'check_out_date'])
+        BookingItem.objects.create(
+            booking=booking,
+            room_category=self.category,
+            room=None,
+            price_per_night=Decimal('250000'),
+        )
+
+        response = self.client.get(reverse('dashboard:dashboard'))
+
+        self.assertEqual(response.context['available_rooms'], 0)
+        self.assertEqual(response.context['occupied_rooms'], 1)
+
     def test_calendar_uses_booking_status_not_current_operational_status(self):
         dirty_room = Room.objects.create(
             hotel=self.hotel,
@@ -497,3 +526,126 @@ class AddBookingValidationTests(TestCase):
         self.client.force_login(unassigned_user)
         response = self.client.get(reverse('rooms:room_list'))
         self.assertRedirects(response, reverse('dashboard:dashboard'))
+
+
+class BookingLifecycleServiceTests(TestCase):
+    def setUp(self):
+        self.hotel = Hotel.objects.create(
+            name='Lifecycle Hotel', address='Jakarta', phone='1', email='life@example.com'
+        )
+        self.category = RoomCategory.objects.create(
+            hotel=self.hotel,
+            name='Deluxe',
+            base_price=Decimal('300000'),
+            capacity=2,
+        )
+        self.room = Room.objects.create(
+            hotel=self.hotel, category=self.category, room_number='101'
+        )
+
+    def line(self, room=None):
+        return BookingLineInput(
+            room_category=self.category,
+            room=self.room if room is None else room,
+            price_per_night=Decimal('300000'),
+            addons=(
+                BookingAddonInput(name='Breakfast', price=Decimal('50000'), qty=2),
+            ),
+        )
+
+    def create_service_booking(self, **overrides):
+        values = {
+            'hotel': self.hotel,
+            'first_name': 'Tamu Lifecycle',
+            'phone': '0811111111',
+            'check_in_date': date(2026, 10, 10),
+            'check_out_date': date(2026, 10, 12),
+            'lines': [self.line()],
+        }
+        values.update(overrides)
+        return create_booking(**values)
+
+    def test_create_booking_uses_decimal_snapshot_total(self):
+        booking = self.create_service_booking()
+
+        self.assertEqual(booking.total_amount, Decimal('800000'))
+        self.assertEqual(booking.items.count(), 1)
+        self.assertEqual(booking.items.get().addons.count(), 1)
+
+    def test_service_allows_booking_item_without_physical_room(self):
+        line = BookingLineInput(
+            room_category=self.category,
+            room=None,
+            price_per_night=Decimal('300000'),
+            addons=(
+                BookingAddonInput(name='Breakfast', price=Decimal('50000'), qty=1),
+            ),
+        )
+
+        booking = self.create_service_booking(lines=[line])
+
+        self.assertIsNone(booking.items.get().room)
+        self.assertIn('Deluxe', str(booking.items.get().addons.get()))
+
+    def test_reschedule_rejects_overlap_and_preserves_original_dates(self):
+        booking = self.create_service_booking()
+        self.create_service_booking(
+            phone='0822222222',
+            check_in_date=date(2026, 10, 14),
+            check_out_date=date(2026, 10, 16),
+            lines=[self.line()],
+        )
+
+        with self.assertRaises(BookingLifecycleError):
+            reschedule_booking(
+                hotel=self.hotel,
+                booking_id=booking.id,
+                check_in_date=date(2026, 10, 14),
+                check_out_date=date(2026, 10, 16),
+            )
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.check_in_date, date(2026, 10, 10))
+        self.assertEqual(booking.check_out_date, date(2026, 10, 12))
+
+    def test_cancel_preserves_booking_items_and_payments(self):
+        booking = self.create_service_booking()
+        Payment.objects.create(
+            booking=booking,
+            amount=Decimal('100000'),
+            payment_method='CASH',
+            payment_type='DP',
+        )
+
+        cancel_booking(hotel=self.hotel, booking_id=booking.id)
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, 'CANCELED')
+        self.assertEqual(booking.items.count(), 1)
+        self.assertEqual(booking.payments.count(), 1)
+
+    def test_invalid_status_transition_is_rejected(self):
+        booking = self.create_service_booking()
+
+        with self.assertRaises(BookingLifecycleError):
+            transition_booking(
+                hotel=self.hotel,
+                booking_id=booking.id,
+                target_status='CHECKED_IN',
+            )
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, 'PENDING')
+
+    def test_cancel_view_keeps_booking_history(self):
+        user = User.objects.create_user(username='lifecycle-staff', password='password123')
+        Employee.objects.create(user=user, hotel=self.hotel)
+        booking = self.create_service_booking()
+        self.client.force_login(user)
+
+        response = self.client.post(reverse('bookings:cancel_booking', args=[booking.id]))
+
+        self.assertRedirects(response, reverse('bookings:booking_list'))
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, 'CANCELED')
+        self.assertTrue(booking.items.exists())
