@@ -5,6 +5,7 @@ from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
 
+from core.services import operational_hotel_filter
 from integrations.models import (
     DistributionWorkerHeartbeat,
     InboundEvent,
@@ -57,9 +58,8 @@ def touch_distribution_worker_heartbeat(*, worker_name=None, seen_at=None):
 def get_distribution_health(*, now=None, worker_name=None):
     now = now or timezone.now()
     worker_name = worker_name or getattr(settings, 'DISTRIBUTION_WORKER_NAME', 'default')
-    active_connection_filter = Q(
-        connection__is_active=True,
-        connection__hotel__is_active=True,
+    active_connection_filter = Q(connection__is_active=True) & operational_hotel_filter(
+        prefix='connection__hotel__'
     )
     heartbeat = DistributionWorkerHeartbeat.objects.filter(
         worker_name=worker_name

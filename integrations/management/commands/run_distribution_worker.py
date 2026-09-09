@@ -4,6 +4,7 @@ import time
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
+from integrations.management.feature import require_distribution_integrations
 from integrations.services.worker import (
     DistributionWorkerError,
     run_distribution_worker_cycle,
@@ -22,6 +23,7 @@ class Command(BaseCommand):
         parser.add_argument('--outbound-limit', type=int)
 
     def handle(self, *args, **options):
+        require_distribution_integrations()
         poll_seconds = options['poll_seconds']
         if poll_seconds is None:
             poll_seconds = getattr(settings, 'DISTRIBUTION_WORKER_POLL_SECONDS', 2)

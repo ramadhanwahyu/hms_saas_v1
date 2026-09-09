@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Sohib Hotel{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20260828-ui4">
-    <link rel="stylesheet" href="{% static 'css/ui-refinements.css' %}?v=20260829-ui22">
+    <link rel="stylesheet" href="{% static 'css/ui-refinements.css' %}?v=20260909-account-booking">
 </head>
 <body>
     <div class="app-shell">
@@ -23,7 +23,7 @@
             </div>
 
             <nav class="sidebar-nav">
-                {% if request.user.employee %}
+                {% if operational_hotel %}
                     <p class="nav-section-label">Operasional</p>
                     <a href="{% url 'dashboard:dashboard' %}" class="nav-link"><span class="nav-icon">◫</span>Dashboard</a>
                     <a href="{% url 'bookings:booking_list' %}" class="nav-link"><span class="nav-icon">□</span>Booking</a>
@@ -32,17 +32,19 @@
                         <p class="nav-section-label nav-section-spaced">Manajemen</p>
                         <a href="{% url 'bookings:monthly_report' %}" class="nav-link"><span class="nav-icon">↗</span>Laporan</a>
                         <a href="{% url 'dashboard:staff_list' %}" class="nav-link"><span class="nav-icon">◎</span>Staf &amp; Akun</a>
-                        <a href="{% url 'integrations:connection_list' %}" class="nav-link"><span class="nav-icon">↗</span>Integrasi Distribusi</a>
+                        {% if distribution_integrations_enabled %}<a href="{% url 'integrations:connection_list' %}" class="nav-link"><span class="nav-icon">↗</span>Integrasi Distribusi</a>{% endif %}
                     {% endif %}
-                {% elif request.user.is_superuser %}
+                {% elif request.user.is_superuser and not hotel_access_denied %}
                     <p class="nav-section-label">Platform</p>
-                    <a href="{% url 'dashboard:dashboard' %}" class="nav-link"><span class="nav-icon">◫</span>Dashboard Developer</a>
-                    <a href="{% url 'admin:index' %}" class="nav-link"><span class="nav-icon">↗</span>Django Admin</a>
+                    <a href="{% url 'dashboard:dashboard' %}" class="nav-link"><span class="nav-icon">◫</span>Dashboard Platform</a>
+                    <a href="{% url 'dashboard:platform_hotel_list' %}" class="nav-link"><span class="nav-icon">◎</span>Manajemen Hotel</a>
                 {% endif %}
             </nav>
 
-            {% if request.user.employee %}
-                <div class="sidebar-hotel"><span class="sidebar-hotel-label">Hotel aktif</span><strong>{{ request.user.employee.hotel.name }}</strong></div>
+            {% if operational_hotel %}
+                <div class="sidebar-hotel"><span class="sidebar-hotel-label">Hotel aktif</span><strong>{{ operational_hotel.name }}</strong></div>
+            {% elif hotel_access_denied %}
+                <div class="sidebar-hotel"><span class="sidebar-hotel-label">Akses hotel</span><strong>Ditangguhkan</strong></div>
             {% endif %}
         </aside>
 
@@ -51,15 +53,15 @@
                 <div class="topbar-start">
                     <label class="menu-button" for="nav-toggle" aria-label="Buka navigasi"><span></span><span></span></label>
                     <div>
-                        <p class="topbar-kicker">{{ request.user.employee.hotel.name|default:"Sohib Hotel" }}</p>
+                        <p class="topbar-kicker">{{ operational_hotel.name|default:"Sohib Hotel" }}</p>
                         <p class="topbar-welcome">Selamat datang, <strong>{{ request.user.first_name|default:request.user.username }}</strong></p>
                     </div>
                 </div>
                 <div class="topbar-actions">
-                    {% if request.user.employee %}
+                    {% if operational_hotel %}
                         <a href="{% url 'dashboard:profile' %}" class="account-link"><span class="account-avatar">{{ request.user.first_name|default:request.user.username|first|upper }}</span><span class="account-copy"><strong>{{ request.user.first_name|default:request.user.username }}</strong><small>{{ request.user.employee.get_role_display }}</small></span></a>
-                    {% elif request.user.is_superuser %}
-                        <a href="{% url 'admin:index' %}" class="account-link"><span class="account-avatar">A</span><span class="account-copy"><strong>Platform Admin</strong><small>Django Admin</small></span></a>
+                    {% elif request.user.is_superuser and not hotel_access_denied %}
+                        <a href="{% url 'dashboard:platform_hotel_list' %}" class="account-link"><span class="account-avatar">A</span><span class="account-copy"><strong>Platform Admin</strong><small>Manajemen Hotel</small></span></a>
                     {% endif %}
                     <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="logout-button">Keluar</button></form>
                 </div>
@@ -67,6 +69,9 @@
 
             <div class="content-wrapper">
                 {% block page_header %}<div class="page-heading"><h1>{% block page_title %}Dashboard{% endblock %}</h1></div>{% endblock %}
+                {% if request.user.is_superuser and not operational_hotel and not hotel_access_denied %}
+                    {% include 'dashboard/includes/platform_messages.html' %}
+                {% endif %}
                 {% block content %}{% endblock %}
             </div>
         </main>

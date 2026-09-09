@@ -10,22 +10,45 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
+import secrets
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def env_bool(name, default=False):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {'1', 'true', 'yes', 'on'}
+
+
+def env_list(name, default=''):
+    return [value.strip() for value in os.environ.get(name, default).split(',') if value.strip()]
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-b947lb$#%x+_#hoe)by%t1qv9r-9_&@217ta3u87=6y0o@478m'
+DEBUG = env_bool('DJANGO_DEBUG', True)
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY')
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = secrets.token_urlsafe(50)
+    else:
+        raise ImproperlyConfigured('DJANGO_SECRET_KEY wajib diisi pada produksi.')
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
-
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = env_list(
+    'DJANGO_ALLOWED_HOSTS',
+    'localhost,127.0.0.1' if DEBUG else '',
+)
+if not DEBUG and not ALLOWED_HOSTS:
+    raise ImproperlyConfigured('DJANGO_ALLOWED_HOSTS wajib diisi pada produksi.')
 
 
 # Application definition
@@ -46,10 +69,13 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'hms.operations.OperationsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'integrations.middleware.DistributionFeatureMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'dashboard.middleware.TemporaryPasswordChangeMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -66,6 +92,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'core.context_processors.hotel_access',
             ],
         },
     },
@@ -77,12 +104,43 @@ WSGI_APPLICATION = 'hms.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+DB_ENGINE = os.environ.get('DJANGO_DB_ENGINE', 'sqlite').strip().lower()
+if DB_ENGINE == 'sqlite':
+    if not DEBUG:
+        raise ImproperlyConfigured('Produksi wajib memakai DJANGO_DB_ENGINE=postgresql.')
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / os.environ.get('DJANGO_DB_NAME', 'db.sqlite3'),
+        },
     }
-}
+elif DB_ENGINE in {'postgres', 'postgresql'}:
+    required_database_settings = {
+        'NAME': os.environ.get('DJANGO_DB_NAME'),
+        'USER': os.environ.get('DJANGO_DB_USER'),
+        'PASSWORD': os.environ.get('DJANGO_DB_PASSWORD'),
+        'HOST': os.environ.get('DJANGO_DB_HOST'),
+    }
+    missing = [name for name, value in required_database_settings.items() if not value]
+    if missing:
+        raise ImproperlyConfigured(
+            'Konfigurasi PostgreSQL belum lengkap: ' + ', '.join(missing)
+        )
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            **required_database_settings,
+            'PORT': os.environ.get('DJANGO_DB_PORT', '5432'),
+            'CONN_MAX_AGE': int(os.environ.get('DJANGO_DB_CONN_MAX_AGE', '60')),
+            'OPTIONS': {
+                'sslmode': os.environ.get('DJANGO_DB_SSLMODE', 'require'),
+                'connect_timeout': 5,
+                'options': '-c statement_timeout=30000 -c lock_timeout=10000',
+            },
+        },
+    }
+else:
+    raise ImproperlyConfigured('DJANGO_DB_ENGINE harus sqlite atau postgresql.')
 
 
 # Password validation
@@ -107,7 +165,7 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'id-id'
 
 TIME_ZONE = 'Asia/Jakarta'
 
@@ -123,6 +181,7 @@ DISTRIBUTION_WORKER_NAME = 'default'
 DISTRIBUTION_WORKER_HEALTH_TIMEOUT_SECONDS = 30
 DISTRIBUTION_INBOUND_MAX_PENDING_SECONDS = 60
 DISTRIBUTION_OUTBOUND_MAX_PENDING_SECONDS = 300
+DISTRIBUTION_INTEGRATIONS_ENABLED = env_bool('DISTRIBUTION_INTEGRATIONS_ENABLED', False)
 
 USE_I18N = True
 
@@ -133,6 +192,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 STATICFILES_DIRS = [
     BASE_DIR / 'static',
@@ -141,12 +201,71 @@ STATICFILES_DIRS = [
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+if DEBUG:
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        },
+    }
+else:
+    email_host = os.environ.get('DJANGO_EMAIL_HOST')
+    if not email_host:
+        raise ImproperlyConfigured('DJANGO_EMAIL_HOST wajib diisi pada produksi.')
+    email_use_tls = env_bool('DJANGO_EMAIL_USE_TLS', True)
+    email_use_ssl = env_bool('DJANGO_EMAIL_USE_SSL', False)
+    if email_use_tls and email_use_ssl:
+        raise ImproperlyConfigured(
+            'DJANGO_EMAIL_USE_TLS dan DJANGO_EMAIL_USE_SSL tidak boleh aktif bersamaan.'
+        )
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+            'OPTIONS': {
+                'host': email_host,
+                'port': int(os.environ.get('DJANGO_EMAIL_PORT', '587')),
+                'username': os.environ.get('DJANGO_EMAIL_USER') or None,
+                'password': os.environ.get('DJANGO_EMAIL_PASSWORD') or None,
+                'use_tls': email_use_tls,
+                'use_ssl': email_use_ssl,
+                'timeout': int(os.environ.get('DJANGO_EMAIL_TIMEOUT', '10')),
+            },
+        },
+    }
+
+DEFAULT_FROM_EMAIL = os.environ.get(
+    'DJANGO_DEFAULT_FROM_EMAIL',
+    'Sohib Hotel <no-reply@localhost>',
+)
+SERVER_EMAIL = os.environ.get('DJANGO_SERVER_EMAIL', DEFAULT_FROM_EMAIL)
 
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'dashboard:dashboard'
 LOGOUT_REDIRECT_URL = 'login'
+
+CSRF_TRUSTED_ORIGINS = env_list('DJANGO_CSRF_TRUSTED_ORIGINS')
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SECURE_SSL_REDIRECT = not DEBUG
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+SECURE_HSTS_SECONDS = 0 if DEBUG else int(os.environ.get('DJANGO_SECURE_HSTS_SECONDS', '31536000'))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
+SECURE_HSTS_PRELOAD = not DEBUG
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = 'DENY'
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {'safe_json': {'()': 'hms.operations.SafeJsonFormatter'}},
+    'handlers': {'console': {
+        'class': 'logging.StreamHandler', 'formatter': 'safe_json',
+    }},
+    'root': {'handlers': ['console'], 'level': 'WARNING'},
+    'loggers': {
+        'django': {'handlers': ['console'], 'level': 'WARNING', 'propagate': False},
+        'hms.requests': {
+            'handlers': ['console'], 'level': 'WARNING' if DEBUG else 'INFO',
+            'propagate': False,
+        },
+    },
+}

@@ -27,7 +27,7 @@
                 <div class="category-card-top"><div><p class="category-card-kicker">Kategori kamar</p><h3>{{ cat.name }}</h3></div><span class="category-room-count">{{ cat.room_count }} kamar</span></div>
                 {% if cat.description %}<p class="category-description">{{ cat.description }}</p>{% else %}<p class="category-description category-description-empty">Belum ada deskripsi atau fasilitas untuk kategori ini.</p>{% endif %}
                 <div class="category-stat-grid"><div><span>Tarif dasar / malam</span><strong>Rp {{ cat.base_price_rupiah }}</strong></div><div><span>Kapasitas</span><strong>{{ cat.capacity }} orang</strong></div></div>
-                <div class="category-card-actions"><a href="{% url 'rooms:category_edit' cat.id %}" class="category-edit-link">Edit kategori</a><a href="{% url 'rooms:category_delete' cat.id %}" class="category-delete-link">Hapus</a></div>
+                <div class="category-card-actions"><a href="{% url 'rooms:category_edit' cat.id %}" class="category-edit-link">Edit kategori</a><a href="{% url 'rooms:category_delete_confirm' cat.id %}" class="category-delete-link">Hapus</a></div>
             </article>
         {% empty %}
             <article class="card category-list-empty"><strong>Belum ada kategori kamar.</strong><span>Buat kategori pertama sebelum menambahkan kamar fisik.</span><a href="{% url 'rooms:category_add' %}" class="btn-primary">+ Tambah kategori</a></article>

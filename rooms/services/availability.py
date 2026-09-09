@@ -77,6 +77,7 @@ def get_category_availability(
     total_units = Room.objects.filter(
         hotel=hotel,
         category=room_category,
+        lifecycle_status=Room.LifecycleStatus.ACTIVE,
         operational_status='READY',
     ).count()
     items = list(
@@ -167,7 +168,10 @@ def assert_physical_rooms_available(
 
     unavailable_rooms = [
         room.room_number for room in rooms
-        if room.operational_status != 'READY'
+        if (
+            room.lifecycle_status != Room.LifecycleStatus.ACTIVE
+            or room.operational_status != 'READY'
+        )
     ]
     if unavailable_rooms:
         raise AvailabilityError(

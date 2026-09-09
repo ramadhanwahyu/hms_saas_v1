@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from django.conf import settings
+
 from integrations.services.inbound import eligible_inbound_events, process_inbound_event
 from integrations.services.health import touch_distribution_worker_heartbeat
 from integrations.services.outbound import (
@@ -35,6 +37,8 @@ def run_distribution_worker_cycle(*, inbound_limit, outbound_limit):
     outbox job and allow it to be sent in the same worker cycle. The individual
     services own locking, idempotency, and retry decisions.
     """
+    if not settings.DISTRIBUTION_INTEGRATIONS_ENABLED:
+        raise DistributionWorkerError('Integrasi distribusi dinonaktifkan untuk rilis ini.')
     if inbound_limit < 1 or outbound_limit < 1:
         raise DistributionWorkerError('Batas batch worker minimal satu.')
 

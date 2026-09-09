@@ -7,8 +7,9 @@
     <p>Apakah Anda yakin ingin membatalkan booking <b>{{ booking.booking_reference }}</b> atas nama <b>{{ booking.guest.first_name }}</b>?</p>
     <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 20px;">Data kamar dan pembayaran tetap disimpan sebagai histori. Pembayaran yang perlu dikembalikan harus dicatat sebagai refund.</p>
     
-    <form method="POST">
+    <form method="POST" action="{% url 'bookings:cancel_booking' booking.id %}" novalidate>
         {% csrf_token %}
+        <div class="form-group" style="text-align:left"><label for="cancellation-reason">Alasan pembatalan</label><textarea id="cancellation-reason" name="reason" class="form-control" rows="3" required style="resize:none"></textarea></div>
         <a href="{% url 'bookings:booking_list' %}" class="btn-primary" style="background-color: #64748b; text-decoration: none; margin-right: 10px;">Batal</a>
         <button type="submit" class="btn-primary" style="background-color: #ef4444;">Ya, Batalkan Booking</button>
     </form>

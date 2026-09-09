@@ -11,6 +11,7 @@ urlpatterns = [
     path('detail/<int:pk>/check-out/', views.action_check_out, name='action_check_out'),
     path('', views.booking_list, name='booking_list'),
     path('<int:pk>/edit/', views.edit_booking, name='edit_booking'),
+    path('<int:pk>/cancel/confirm/', views.cancel_booking_confirm, name='cancel_booking_confirm'),
     path('<int:pk>/cancel/', views.cancel_booking, name='cancel_booking'),
     path('detail/<int:pk>/invoice/thermal/', views.invoice_thermal, name='invoice_thermal'),
     path('detail/<int:pk>/invoice/pdf/', views.invoice_pdf, name='invoice_pdf'),

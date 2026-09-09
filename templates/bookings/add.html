@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load l10n %}
 {% block title %}Booking Baru · Sohib Hotel{% endblock %}
 {% block page_title %}Buat reservasi{% endblock %}
 {% block page_header %}{% endblock %}
@@ -12,7 +13,7 @@
 
     {% if error %}<div class="booking-alert">{{ error }}</div>{% endif %}
 
-    <form method="post" action="{% url 'bookings:add_booking' %}" class="booking-form" id="booking-form">
+    <form method="post" action="{% url 'bookings:add_booking' %}" class="booking-form" id="booking-form" novalidate>
         {% csrf_token %}
         <section class="card booking-panel">
             <div class="booking-section-heading"><span class="step-number">01</span><div><h3>Data pemesan &amp; masa inap</h3><p>Gunakan nomor WhatsApp untuk menemukan tamu yang pernah menginap.</p></div></div>
@@ -44,7 +45,7 @@
     <article class="room-block">
         <div class="room-block-header"><div><span class="room-block-kicker">KAMAR</span><strong class="room-block-title">Kamar reservasi</strong></div><button type="button" class="text-danger-button" onclick="removeRoomBlock(this)">Hapus</button></div>
         <div class="booking-fields booking-fields-three">
-            <div class="form-group"><label>Pilih kamar fisik</label><select name="room_id[]" class="form-control room-select" onchange="updatePrice(this)" required><option value="">Pilih kamar</option>{% for r in available_rooms %}<option value="{{ r.id }}" data-price="{{ r.category.base_price }}">{{ r.room_number }} · {{ r.category.name }}</option>{% endfor %}</select></div>
+            <div class="form-group"><label>Pilih kamar fisik</label><select name="room_id[]" class="form-control room-select" onchange="updatePrice(this)" required><option value="">Pilih kamar</option>{% for r in available_rooms %}<option value="{{ r.id }}" data-price="{{ r.category.base_price|unlocalize }}">{{ r.room_number }} · {{ r.category.name }}</option>{% endfor %}</select></div>
             <div class="form-group"><label>Harga per malam</label><input type="text" name="price_per_night[]" class="form-control room-price currency-input" inputmode="numeric" autocomplete="off" required></div>
             <div class="form-group"><label>Nama tamu <span>(opsional)</span></label><input type="text" name="guest_name[]" class="form-control" placeholder="Jika berbeda dari pemesan"></div>
         </div>
@@ -88,7 +89,7 @@
     }
     function updatePrice(selectElement) {
         const price = selectElement.options[selectElement.selectedIndex].dataset.price;
-        if (price) setRupiahValue(selectElement.closest('.booking-fields').querySelector('.room-price'), price);
+        setRupiahValue(selectElement.closest('.booking-fields').querySelector('.room-price'), price);
     }
     function addAddonRow(button) {
         const addonsList = button.closest('.addons-container').querySelector('.addons-list');
@@ -103,7 +104,10 @@
         return digits ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Number(digits)) : '';
     }
     function setRupiahValue(input, value) {
-        input.value = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Math.round(Number(value)));
+        const amount = Number(value);
+        input.value = value !== undefined && value !== '' && Number.isFinite(amount)
+            ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Math.round(amount))
+            : '';
     }
     document.addEventListener('input', (event) => {
         if (event.target.matches('.currency-input')) event.target.value = formatRupiah(event.target.value);

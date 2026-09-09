@@ -1,10 +1,13 @@
 from datetime import date, timedelta
 from decimal import Decimal
+from unittest.mock import patch
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 
-from bookings.models import Booking, BookingItem, Guest, Payment
+from bookings.models import Booking, BookingCheckoutException, BookingItem, Guest, Payment
 from bookings.services import (
     BookingAddonInput,
     BookingLifecycleError,
@@ -12,6 +15,7 @@ from bookings.services import (
     cancel_booking,
     create_booking,
     reschedule_booking,
+    replace_booking_details,
     transition_booking,
 )
 from core.models import Employee, Hotel
@@ -52,6 +56,26 @@ class AddBookingValidationTests(TestCase):
 
     def test_rejects_invalid_date_range_without_creating_booking(self):
         self.assert_booking_rejected(check_out_date='2026-09-10')
+
+    def test_room_default_price_uses_machine_decimal_under_indonesian_locale(self):
+        from django.utils.translation import override
+        self.category.base_price = Decimal('1250000.00')
+        self.category.save(update_fields=['base_price'])
+        with override('id-id'):
+            response = self.client.get(self.url)
+        self.assertContains(response, 'data-price="1250000.00"')
+        self.assertNotContains(response, 'data-price="1250000,00"')
+
+    def test_closed_booking_keeps_disabled_cancel_action_without_cancel_link(self):
+        guest = Guest.objects.create(hotel=self.hotel, first_name='Closed guest', phone='0800')
+        for status in ('CHECKED_IN', 'CHECKED_OUT', 'CANCELED'):
+            booking = Booking.objects.create(
+                hotel=self.hotel, guest=guest, booking_reference=f'UI-{status}',
+                check_in_date=date(2030, 1, 1), check_out_date=date(2030, 1, 2), status=status,
+            )
+            response = self.client.get(reverse('bookings:booking_list'), {'status': status})
+            self.assertContains(response, 'booking-cancel-disabled" disabled')
+            self.assertNotContains(response, reverse('bookings:cancel_booking_confirm', args=[booking.id]))
 
     def test_rejects_check_in_before_operational_date(self):
         self.assert_booking_rejected(check_in_date='2000-01-01', check_out_date='2000-01-02')
@@ -177,6 +201,23 @@ class AddBookingValidationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response['Content-Type'], 'application/pdf')
         self.assertTrue(response.content.startswith(b'%PDF'))
+
+    @patch('bookings.views.render_pdf_with_weasyprint', side_effect=OSError('Pango runtime tidak tersedia'))
+    def test_pdf_invoice_runtime_failure_returns_to_booking_detail(self, _render_pdf):
+        booking = self.create_booking('CONFIRMED')
+        booking.total_amount = Decimal('450000')
+        booking.save(update_fields=['total_amount'])
+        BookingItem.objects.create(
+            booking=booking,
+            room_category=self.category,
+            room=self.room,
+            price_per_night=Decimal('450000'),
+        )
+
+        response = self.client.get(reverse('bookings:invoice_pdf', args=[booking.id]), follow=True)
+
+        self.assertRedirects(response, reverse('bookings:detail_booking', args=[booking.id]))
+        self.assertContains(response, 'Generator Invoice PDF belum siap.')
 
     def test_monthly_report_displays_formatted_rupiah_values(self):
         employee = self.user.employee
@@ -355,10 +396,37 @@ class AddBookingValidationTests(TestCase):
 
         response = self.client.post(self.payment_url(booking), {
             'amount': '20000', 'payment_type': 'REFUND', 'payment_method': 'TRANSFER',
+            'reason': 'Pengembalian sebagian kepada tamu',
         })
         self.assertRedirects(response, reverse('bookings:detail_booking', args=[booking.id]))
         self.assertEqual(Payment.objects.count(), 2)
-        self.assertEqual(Payment.objects.filter(payment_type='REFUND').get().amount, Decimal('20000.00'))
+        refund = Payment.objects.filter(payment_type='REFUND').get()
+        self.assertEqual(refund.amount, Decimal('20000.00'))
+        self.assertEqual(refund.recorded_by, self.user)
+        self.assertEqual(refund.reason, 'Pengembalian sebagian kepada tamu')
+
+    def test_refund_requires_reason(self):
+        booking = self.create_charge_booking()
+        Payment.objects.create(
+            booking=booking, amount=Decimal('30000'), payment_type='DP', payment_method='CASH'
+        )
+
+        self.client.post(self.payment_url(booking), {
+            'amount': '10000', 'payment_type': 'REFUND', 'payment_method': 'CASH',
+        })
+
+        self.assertEqual(Payment.objects.filter(payment_type='REFUND').count(), 0)
+
+    def test_incoming_payment_is_rejected_after_cancellation(self):
+        booking = self.create_charge_booking()
+        booking.status = 'CANCELED'
+        booking.save(update_fields=['status'])
+
+        self.client.post(self.payment_url(booking), {
+            'amount': '100000', 'payment_type': 'FULL', 'payment_method': 'CASH',
+        })
+
+        self.assertEqual(Payment.objects.count(), 0)
 
     def test_dashboard_counts_only_unoccupied_ready_rooms_as_available(self):
         Room.objects.create(
@@ -409,6 +477,9 @@ class AddBookingValidationTests(TestCase):
         self.assertContains(response, 'data-calendar-top-scroll')
 
     def test_room_lists_order_by_category_then_room_number(self):
+        employee = self.user.employee
+        employee.role = 'MANAGER'
+        employee.save(update_fields=['role'])
         deluxe = RoomCategory.objects.create(
             hotel=self.hotel, name='Deluxe', base_price=Decimal('350000'), capacity=2
         )
@@ -480,6 +551,9 @@ class AddBookingValidationTests(TestCase):
         )
 
     def test_category_form_uses_rupiah_display_input(self):
+        employee = self.user.employee
+        employee.role = 'MANAGER'
+        employee.save(update_fields=['role'])
         response = self.client.get(reverse('rooms:category_edit', args=[self.category.id]))
 
         self.assertEqual(response.status_code, 200)
@@ -488,6 +562,9 @@ class AddBookingValidationTests(TestCase):
         self.assertContains(response, 'id="base-price-value"')
 
     def test_room_form_displays_formatted_category_prices(self):
+        employee = self.user.employee
+        employee.role = 'MANAGER'
+        employee.save(update_fields=['role'])
         response = self.client.get(reverse('rooms:room_add'))
 
         self.assertEqual(response.status_code, 200)
@@ -495,6 +572,9 @@ class AddBookingValidationTests(TestCase):
         self.assertContains(response, 'room-form-section-label')
 
     def test_category_with_booking_history_cannot_be_deleted(self):
+        employee = self.user.employee
+        employee.role = 'MANAGER'
+        employee.save(update_fields=['role'])
         historical_category = RoomCategory.objects.create(
             hotel=self.hotel, name='Historical', base_price=Decimal('300000'), capacity=2
         )
@@ -608,6 +688,30 @@ class BookingLifecycleServiceTests(TestCase):
         self.assertEqual(booking.check_in_date, date(2026, 10, 10))
         self.assertEqual(booking.check_out_date, date(2026, 10, 12))
 
+    def test_paid_booking_items_cannot_be_replaced(self):
+        booking = self.create_service_booking(initial_status='CONFIRMED')
+        original_item_ids = list(booking.items.values_list('id', flat=True))
+        Payment.objects.create(
+            booking=booking,
+            amount=Decimal('100000'),
+            payment_method='TRANSFER',
+            payment_type='DP',
+        )
+
+        with self.assertRaises(BookingLifecycleError):
+            replace_booking_details(
+                hotel=self.hotel,
+                booking_id=booking.id,
+                check_in_date=booking.check_in_date,
+                check_out_date=booking.check_out_date,
+                lines=[self.line()],
+            )
+
+        self.assertEqual(
+            list(booking.items.values_list('id', flat=True)),
+            original_item_ids,
+        )
+
     def test_cancel_preserves_booking_items_and_payments(self):
         booking = self.create_service_booking()
         Payment.objects.create(
@@ -617,7 +721,14 @@ class BookingLifecycleServiceTests(TestCase):
             payment_type='DP',
         )
 
-        cancel_booking(hotel=self.hotel, booking_id=booking.id)
+        actor = User.objects.create_user('cancel-actor', password='password123')
+        Employee.objects.create(user=actor, hotel=self.hotel, role='FRONTDESK')
+        cancel_booking(
+            hotel=self.hotel,
+            booking_id=booking.id,
+            actor=actor,
+            reason='Tamu membatalkan reservasi.',
+        )
 
         booking.refresh_from_db()
         self.assertEqual(booking.status, 'CANCELED')
@@ -645,7 +756,312 @@ class BookingLifecycleServiceTests(TestCase):
 
         response = self.client.post(reverse('bookings:cancel_booking', args=[booking.id]))
 
+        self.assertRedirects(
+            response,
+            reverse('bookings:detail_booking', args=[booking.id]),
+        )
+        booking.refresh_from_db()
+        self.assertNotEqual(booking.status, 'CANCELED')
+        self.assertTrue(booking.items.exists())
+
+        response = self.client.post(
+            reverse('bookings:cancel_booking', args=[booking.id]),
+            {'reason': 'Perubahan rencana tamu.'},
+        )
         self.assertRedirects(response, reverse('bookings:booking_list'))
         booking.refresh_from_db()
         self.assertEqual(booking.status, 'CANCELED')
-        self.assertTrue(booking.items.exists())
+        audit = booking.status_history.get(to_status='CANCELED')
+        self.assertEqual(audit.actor, user)
+        self.assertEqual(audit.reason, 'Perubahan rencana tamu.')
+
+    def test_cancel_action_requires_post_and_confirmation_is_read_only(self):
+        user = User.objects.create_user(username='confirm-staff', password='password123')
+        Employee.objects.create(user=user, hotel=self.hotel)
+        booking = self.create_service_booking(initial_status='CONFIRMED')
+        self.client.force_login(user)
+
+        confirmation = self.client.get(reverse(
+            'bookings:cancel_booking_confirm', args=[booking.id]
+        ))
+        action_get = self.client.get(reverse(
+            'bookings:cancel_booking', args=[booking.id]
+        ))
+
+        booking.refresh_from_db()
+        self.assertEqual(confirmation.status_code, 200)
+        self.assertEqual(action_get.status_code, 405)
+        self.assertEqual(booking.status, 'CONFIRMED')
+
+    def test_unpaid_checkout_requires_manager_reason(self):
+        frontdesk = User.objects.create_user('checkout-frontdesk', password='password123')
+        Employee.objects.create(user=frontdesk, hotel=self.hotel, role='FRONTDESK')
+        booking = self.create_service_booking(initial_status='CONFIRMED')
+        booking.status = 'CHECKED_IN'
+        booking.save(update_fields=['status'])
+
+        with self.assertRaises(BookingLifecycleError):
+            transition_booking(
+                hotel=self.hotel,
+                booking_id=booking.id,
+                target_status='CHECKED_OUT',
+                actor=frontdesk,
+                checkout_exception_reason='Tamu membayar besok',
+            )
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, 'CHECKED_IN')
+        self.assertFalse(BookingCheckoutException.objects.filter(booking=booking).exists())
+
+    def test_manager_can_approve_unpaid_checkout_with_audit_snapshot(self):
+        manager = User.objects.create_user('checkout-manager', password='password123')
+        Employee.objects.create(user=manager, hotel=self.hotel, role='MANAGER')
+        booking = self.create_service_booking(initial_status='CONFIRMED')
+        booking.status = 'CHECKED_IN'
+        booking.save(update_fields=['status'])
+        Payment.objects.create(
+            booking=booking,
+            amount=Decimal('300000'),
+            payment_method='TRANSFER',
+            payment_type='DP',
+        )
+
+        transition_booking(
+            hotel=self.hotel,
+            booking_id=booking.id,
+            target_status='CHECKED_OUT',
+            actor=manager,
+            checkout_exception_reason='Disetujui sebagai piutang perusahaan.',
+        )
+
+        booking.refresh_from_db()
+        approval = BookingCheckoutException.objects.get(booking=booking)
+        self.assertEqual(booking.status, 'CHECKED_OUT')
+        self.assertEqual(approval.hotel, self.hotel)
+        self.assertEqual(approval.approved_by, manager)
+        self.assertEqual(approval.outstanding_amount, Decimal('500000'))
+        self.assertEqual(approval.reason, 'Disetujui sebagai piutang perusahaan.')
+
+    def test_checkout_rejects_overpayment_until_refunded(self):
+        manager = User.objects.create_user('overpaid-manager', password='password123')
+        Employee.objects.create(user=manager, hotel=self.hotel, role='MANAGER')
+        booking = self.create_service_booking(initial_status='CONFIRMED')
+        booking.status = 'CHECKED_IN'
+        booking.save(update_fields=['status'])
+        Payment.objects.create(
+            booking=booking,
+            amount=Decimal('900000'),
+            payment_method='TRANSFER',
+            payment_type='FULL',
+        )
+
+        with self.assertRaises(BookingLifecycleError):
+            transition_booking(
+                hotel=self.hotel,
+                booking_id=booking.id,
+                target_status='CHECKED_OUT',
+                actor=manager,
+                checkout_exception_reason='Tetap checkout',
+            )
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, 'CHECKED_IN')
+        self.assertFalse(BookingCheckoutException.objects.filter(booking=booking).exists())
+
+    def test_reschedule_shortening_requires_and_records_exact_refund(self):
+        staff = User.objects.create_user('refund-staff', password='password123')
+        Employee.objects.create(user=staff, hotel=self.hotel, role='FRONTDESK')
+        booking = self.create_service_booking()
+        Payment.objects.create(
+            booking=booking,
+            amount=Decimal('800000'),
+            payment_method='TRANSFER',
+            payment_type='FULL',
+        )
+
+        with self.assertRaises(BookingLifecycleError):
+            reschedule_booking(
+                hotel=self.hotel,
+                booking_id=booking.id,
+                check_in_date=date(2026, 10, 10),
+                check_out_date=date(2026, 10, 11),
+                actor=staff,
+            )
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.check_out_date, date(2026, 10, 12))
+        self.assertFalse(booking.payments.filter(payment_type='REFUND').exists())
+
+        reschedule_booking(
+            hotel=self.hotel,
+            booking_id=booking.id,
+            check_in_date=date(2026, 10, 10),
+            check_out_date=date(2026, 10, 11),
+            actor=staff,
+            refund_method='TRANSFER',
+            refund_reason='Masa inap dipersingkat satu malam.',
+        )
+
+        booking.refresh_from_db()
+        refund = booking.payments.get(payment_type='REFUND')
+        self.assertEqual(booking.total_amount, Decimal('400000'))
+        self.assertEqual(refund.amount, Decimal('400000'))
+        self.assertEqual(refund.recorded_by, staff)
+        self.assertEqual(refund.reason, 'Masa inap dipersingkat satu malam.')
+
+
+class BookingTenantIsolationTests(TestCase):
+    def setUp(self):
+        self.hotel = Hotel.objects.create(
+            name='Hotel Pengakses', address='Jakarta', phone='1', email='akses@example.com'
+        )
+        self.other_hotel = Hotel.objects.create(
+            name='Hotel Rahasia', address='Bandung', phone='2', email='rahasia@example.com'
+        )
+        user = User.objects.create_user('tenant-staff', password='password123')
+        Employee.objects.create(user=user, hotel=self.hotel, role='FRONTDESK')
+        other_category = RoomCategory.objects.create(
+            hotel=self.other_hotel,
+            name='Suite Rahasia',
+            base_price=Decimal('500000'),
+            capacity=2,
+        )
+        other_room = Room.objects.create(
+            hotel=self.other_hotel, category=other_category, room_number='901'
+        )
+        other_guest = Guest.objects.create(
+            hotel=self.other_hotel, first_name='Tamu Rahasia', phone='089999999'
+        )
+        self.other_booking = Booking.objects.create(
+            hotel=self.other_hotel,
+            guest=other_guest,
+            booking_reference='SECRET-BOOKING',
+            check_in_date=date(2026, 11, 10),
+            check_out_date=date(2026, 11, 12),
+            status='CONFIRMED',
+            total_amount=Decimal('1000000'),
+        )
+        BookingItem.objects.create(
+            booking=self.other_booking,
+            room_category=other_category,
+            room=other_room,
+            price_per_night=Decimal('500000'),
+        )
+        self.client.force_login(user)
+
+    def test_other_hotel_booking_cannot_be_read(self):
+        urls = (
+            reverse('bookings:detail_booking', args=[self.other_booking.id]),
+            reverse('bookings:edit_booking', args=[self.other_booking.id]),
+            reverse('bookings:cancel_booking_confirm', args=[self.other_booking.id]),
+            reverse('bookings:invoice_thermal', args=[self.other_booking.id]),
+            reverse('bookings:invoice_pdf', args=[self.other_booking.id]),
+        )
+
+        responses = [self.client.get(url) for url in urls]
+
+        self.assertTrue(all(response.status_code == 404 for response in responses))
+
+    def test_other_hotel_booking_cannot_be_mutated(self):
+        responses = (
+            self.client.post(reverse('bookings:cancel_booking', args=[self.other_booking.id])),
+            self.client.post(reverse('bookings:action_check_in', args=[self.other_booking.id])),
+            self.client.post(reverse('bookings:action_check_out', args=[self.other_booking.id])),
+            self.client.post(reverse('bookings:add_payment', args=[self.other_booking.id]), {
+                'amount': '1000000',
+                'payment_type': 'FULL',
+                'payment_method': 'CASH',
+            }),
+        )
+
+        self.assertTrue(all(response.status_code == 404 for response in responses))
+        self.other_booking.refresh_from_db()
+        self.assertEqual(self.other_booking.status, 'CONFIRMED')
+        self.assertFalse(self.other_booking.payments.exists())
+
+
+class BookingDatabaseIntegrityTests(TestCase):
+    def setUp(self):
+        self.hotel = Hotel.objects.create(
+            name='Booking Constraint Hotel',
+            address='Jakarta',
+            phone='1',
+            email='booking-constraint@example.com',
+        )
+        self.other_hotel = Hotel.objects.create(
+            name='Other Booking Constraint Hotel',
+            address='Bandung',
+            phone='2',
+            email='other-booking-constraint@example.com',
+        )
+        self.guest = Guest.objects.create(
+            hotel=self.hotel, first_name='Tamu', phone='0811'
+        )
+        self.category = RoomCategory.objects.create(
+            hotel=self.hotel,
+            name='Standard',
+            base_price=Decimal('250000'),
+            capacity=2,
+        )
+        self.room = Room.objects.create(
+            hotel=self.hotel, category=self.category, room_number='101'
+        )
+
+    def create_booking(self):
+        return Booking.objects.create(
+            hotel=self.hotel,
+            guest=self.guest,
+            booking_reference='CONSTRAINT-BOOKING',
+            check_in_date=date(2026, 12, 10),
+            check_out_date=date(2026, 12, 12),
+            total_amount=Decimal('500000'),
+        )
+
+    def test_database_rejects_invalid_stay_and_nonpositive_payment(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Booking.objects.create(
+                hotel=self.hotel,
+                guest=self.guest,
+                booking_reference='INVALID-DATE',
+                check_in_date=date(2026, 12, 10),
+                check_out_date=date(2026, 12, 10),
+            )
+
+        booking = self.create_booking()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Payment.objects.create(
+                booking=booking,
+                amount=Decimal('0'),
+                payment_method='CASH',
+                payment_type='DP',
+            )
+
+    def test_booking_and_item_reject_cross_hotel_relations_on_validation(self):
+        other_guest = Guest.objects.create(
+            hotel=self.other_hotel, first_name='Tamu Lain', phone='0822'
+        )
+        booking = Booking(
+            hotel=self.hotel,
+            guest=other_guest,
+            booking_reference='CROSS-GUEST',
+            check_in_date=date(2026, 12, 10),
+            check_out_date=date(2026, 12, 12),
+        )
+        with self.assertRaises(ValidationError):
+            booking.full_clean()
+
+        valid_booking = self.create_booking()
+        other_category = RoomCategory.objects.create(
+            hotel=self.other_hotel,
+            name='Suite',
+            base_price=Decimal('500000'),
+            capacity=2,
+        )
+        item = BookingItem(
+            booking=valid_booking,
+            room_category=other_category,
+            room=self.room,
+            price_per_night=Decimal('250000'),
+        )
+        with self.assertRaises(ValidationError):
+            item.full_clean()

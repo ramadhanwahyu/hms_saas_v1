@@ -9,8 +9,6 @@
     <p style="color: #475569; line-height: 1.6;">
         Akun ini adalah superuser platform dan belum terhubung ke hotel tertentu. Halaman booking, kamar, laporan, dan staf hanya tersedia dalam konteks satu hotel agar data antar hotel tetap terisolasi. Hubungkan akun ini sebagai staf hotel melalui Django Admin bila perlu memakai portal operasional.
     </p>
-    <a href="{% url 'admin:index' %}" class="btn-primary" style="display: inline-block; text-decoration: none;">
-        Buka Django Admin
-    </a>
+    <a href="{% url 'dashboard:platform_hotel_list' %}" class="btn-primary" style="display: inline-block; text-decoration: none;">Kelola hotel</a>
 </div>
 {% endblock %}

@@ -14,16 +14,13 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
-from django.contrib import admin
 from django.urls import path, include
-from django.contrib.auth import views as auth_views
+from dashboard.auth_views import ScopedLoginView, ScopedLogoutView
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
-    
     # URL untuk Login dan Logout
-    path('login/', auth_views.LoginView.as_view(template_name='registration/login.html'), name='login'),
-    path('logout/', auth_views.LogoutView.as_view(), name='logout'),
+    path('login/', ScopedLoginView.as_view(template_name='registration/login.html'), name='login'),
+    path('logout/', ScopedLogoutView.as_view(), name='logout'),
 
     path('bookings/', include('bookings.urls')),
 

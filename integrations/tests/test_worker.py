@@ -2,7 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from core.models import Hotel
 from integrations.adapters.fake import encode_fake_event, reset_fake_distribution_states
@@ -27,6 +27,7 @@ from integrations.services.health import get_distribution_health
 from rooms.models import Room, RoomCategory
 
 
+@override_settings(DISTRIBUTION_INTEGRATIONS_ENABLED=True)
 class DistributionWorkerTests(TestCase):
     def setUp(self):
         reset_fake_distribution_states()

@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db.models.deletion import ProtectedError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from bookings.models import Booking, BookingItem, Guest
 from core.models import Hotel
@@ -19,6 +19,7 @@ from integrations.models import (
 from rooms.models import Room, RoomCategory
 
 
+@override_settings(DISTRIBUTION_INTEGRATIONS_ENABLED=True)
 class IntegrationModelTests(TestCase):
     def setUp(self):
         self.hotel_a = Hotel.objects.create(

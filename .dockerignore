@@ -1,0 +1,16 @@
+.git
+.venv
+venv
+.env
+.env.*
+*.sqlite3*
+**/__pycache__
+*.log
+*.dump
+backups
+media
+staticfiles
+.codex
+.agents
+.github
+premium-audit.json

@@ -16,11 +16,13 @@
             {% for message in messages %}<div class="rooms-list-alert rooms-list-alert-error">{{ message }}</div>{% endfor %}
         {% endif %}
 
-        <form method="post" class="room-form">
+        <form method="post" class="room-form" novalidate>
             {% csrf_token %}
             <section class="room-form-section"><p class="room-form-section-label">Identitas kamar</p><div class="room-form-grid"><div class="form-group"><label for="room-number">Nomor kamar</label><input id="room-number" type="text" name="room_number" class="form-control" value="{{ room.room_number|default:'' }}" required placeholder="Contoh: 101 atau 102A"><small>Nomor harus unik dalam hotel ini.</small></div><div class="form-group"><label for="room-category">Kategori kamar</label><select id="room-category" name="category_id" class="form-control" required><option value="">Pilih kategori</option>{% for cat in categories %}<option value="{{ cat.id }}" {% if room.category.id == cat.id %}selected{% endif %}>{{ cat.name }} &middot; Rp {{ cat.base_price_rupiah }}</option>{% endfor %}</select><small><a href="{% url 'rooms:category_list' %}">Kelola kategori kamar</a> jika belum tersedia.</small></div></div></section>
 
             <section class="room-form-section room-form-status-section"><p class="room-form-section-label">Kesiapan operasional</p><div class="form-group"><label for="room-status">Status kamar</label><select id="room-status" name="operational_status" class="form-control" required>{% for key, value in status_choices %}<option value="{{ key }}" {% if room.operational_status == key %}selected{% endif %}>{{ value }}</option>{% endfor %}</select><small>Status Dirty atau Maintenance membuat kamar tidak tersedia untuk booking baru dari dashboard.</small></div></section>
+
+            {% if room %}<section class="room-form-section"><p class="room-form-section-label">Jejak perubahan</p><div class="form-group"><label for="room-change-reason">Alasan perubahan</label><textarea id="room-change-reason" name="reason" class="form-control" rows="3" required style="resize: none" placeholder="Contoh: kamar selesai dibersihkan atau dialihkan ke kategori baru"></textarea><small>Alasan disimpan bersama nilai sebelum dan sesudah perubahan.</small></div></section>{% endif %}
 
             <div class="room-form-actions"><a href="{% url 'rooms:room_list' %}" class="room-form-cancel">Batal</a><button type="submit" class="btn-primary">Simpan kamar</button></div>
         </form>

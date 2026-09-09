@@ -10,12 +10,14 @@
         <div>
             <p class="rooms-list-eyebrow">Inventaris hotel</p>
             <h2>Daftar kamar fisik</h2>
-            <p>Kelola kesiapan dan detail kamar berdasarkan kategori.</p>
+            <p>Kelola kesiapan, detail, dan arsip kamar berdasarkan kategori.</p>
         </div>
+        {% if request.user.employee.is_manager %}
         <div class="rooms-list-actions">
             <a href="{% url 'rooms:category_list' %}" class="button-secondary">Kelola kategori</a>
             <a href="{% url 'rooms:room_add' %}" class="btn-primary">+ Tambah kamar</a>
         </div>
+        {% endif %}
     </section>
 
     {% if messages %}
@@ -36,11 +38,11 @@
                 </div>
                 <div class="rooms-category-table-wrap">
                     <table class="data-table rooms-category-table">
-                        <thead><tr><th>Nomor kamar</th><th>Kapasitas</th><th>Status operasional</th><th><span class="visually-hidden">Aksi</span></th></tr></thead>
+                        <thead><tr><th>Nomor kamar</th><th>Kapasitas</th><th>Status operasional</th>{% if request.user.employee.is_manager %}<th><span class="visually-hidden">Aksi</span></th>{% endif %}</tr></thead>
                         <tbody>
                             {% for room in group.rooms %}
-                                <tr>
-                                    <td><strong class="rooms-room-number">{{ room.room_number }}</strong></td>
+                                <tr{% if room.lifecycle_status == 'RETIRED' %} style="opacity:.68"{% endif %}>
+                                    <td><strong class="rooms-room-number">{{ room.room_number }}</strong>{% if room.lifecycle_status == 'RETIRED' %}<span class="badge rooms-status-maintenance">Diarsipkan</span><small class="rooms-table-muted">{{ room.retirement_reason }}{% if room.retired_by %} · {{ room.retired_by.get_full_name|default:room.retired_by.username }}{% endif %}</small>{% endif %}</td>
                                     <td>{{ room.category.capacity }} <span class="rooms-table-muted">orang</span></td>
                                     <td>
                                         {% if room.operational_status == 'READY' %}
@@ -51,7 +53,7 @@
                                             <span class="badge rooms-status-maintenance">{{ room.get_operational_status_display }}</span>
                                         {% endif %}
                                     </td>
-                                    <td class="rooms-row-actions"><a href="{% url 'rooms:room_edit' room.id %}" class="rooms-edit-link">Edit</a><a href="{% url 'rooms:room_delete' room.id %}" class="rooms-delete-link">Hapus</a></td>
+                                    {% if request.user.employee.is_manager %}<td class="rooms-row-actions">{% if room.lifecycle_status == 'RETIRED' %}<form method="post" action="{% url 'rooms:room_restore' room.id %}" novalidate>{% csrf_token %}<button type="submit" class="rooms-edit-link" style="border:0;background:none;cursor:pointer">Pulihkan</button></form>{% else %}<a href="{% url 'rooms:room_edit' room.id %}" class="rooms-edit-link">Edit</a><a href="{% url 'rooms:room_delete_confirm' room.id %}" class="rooms-delete-link">Hapus / arsipkan</a>{% endif %}</td>{% endif %}
                                 </tr>
                             {% endfor %}
                         </tbody>
@@ -59,7 +61,7 @@
                 </div>
             </section>
         {% empty %}
-            <section class="card rooms-list-empty"><strong>Belum ada kamar fisik.</strong><span>Tambahkan kamar pertama untuk mulai mengelola operasional hotel.</span><a href="{% url 'rooms:room_add' %}" class="btn-primary">+ Tambah kamar</a></section>
+            <section class="card rooms-list-empty"><strong>Belum ada kamar fisik.</strong><span>Belum ada inventori kamar yang dapat ditampilkan.</span>{% if request.user.employee.is_manager %}<a href="{% url 'rooms:room_add' %}" class="btn-primary">+ Tambah kamar</a>{% endif %}</section>
         {% endfor %}
     </div>
 </div>

@@ -70,3 +70,8 @@ htmlcov/
 *.egg-info/
 dist/
 build/
+
+# Database backups must never enter version control.
+backups/
+*.dump
+*.dump.sha256

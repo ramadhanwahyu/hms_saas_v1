@@ -3,7 +3,9 @@ from decimal import Decimal
 import json
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from core.models import Employee, Hotel
@@ -25,9 +27,13 @@ from integrations.models import (
     IntegrationAuditLog,
     OutboundSyncJob,
 )
+from integrations.services.worker import DistributionWorkerError, run_distribution_worker_cycle
+from integrations.services.inbound import InboundIntegrationError, process_inbound_event
+from integrations.services.outbound import OutboundIntegrationError, process_outbound_job
 from rooms.models import Room, RoomCategory
 
 
+@override_settings(DISTRIBUTION_INTEGRATIONS_ENABLED=True)
 class DistributionOperationsViewTests(TestCase):
     def setUp(self):
         reset_fake_distribution_states()
@@ -356,3 +362,66 @@ class DistributionOperationsViewTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(InboundEvent.objects.filter(connection=non_fake).count(), 0)
+
+
+class DistributionDisabledReleaseTests(TestCase):
+    def setUp(self):
+        self.hotel = Hotel.objects.create(
+            name='Hotel Tanpa Integrasi',
+            address='Jakarta',
+            phone='021',
+            email='disabled@example.com',
+        )
+        self.user = User.objects.create_user('disabled-manager', password='password123')
+        Employee.objects.create(user=self.user, hotel=self.hotel, role='MANAGER')
+        self.category = RoomCategory.objects.create(
+            hotel=self.hotel,
+            name='Standard',
+            base_price=Decimal('250000'),
+        )
+        self.client.force_login(self.user)
+
+    def test_routes_and_navigation_are_hidden_when_feature_is_disabled(self):
+        response = self.client.get(reverse('integrations:connection_list'))
+        dashboard = self.client.get(reverse('dashboard:dashboard'))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(dashboard, 'Integrasi Distribusi')
+
+    def test_disabled_feature_creates_no_outbox_and_worker_refuses_to_run(self):
+        connection = DistributionConnection.objects.create(
+            hotel=self.hotel,
+            provider_code='fake',
+            display_name='Koneksi nonaktif rilis',
+            external_property_id='DISABLED-1',
+            is_active=True,
+        )
+        DistributionRoomTypeMapping.objects.create(
+            connection=connection,
+            room_category=self.category,
+            external_room_type_id='STANDARD',
+            is_active=True,
+        )
+
+        self.assertFalse(OutboundSyncJob.objects.exists())
+        with self.assertRaises(DistributionWorkerError):
+            run_distribution_worker_cycle(inbound_limit=10, outbound_limit=10)
+
+    def test_all_distribution_management_commands_refuse_to_run(self):
+        command_arguments = (
+            ('run_distribution_worker', '--once'),
+            ('process_inbound_events',),
+            ('process_outbound_sync',),
+            ('reconcile_distribution_availability',),
+            ('check_distribution_health',),
+        )
+
+        for arguments in command_arguments:
+            with self.subTest(command=arguments[0]), self.assertRaises(CommandError):
+                call_command(*arguments, verbosity=0)
+
+    def test_direct_provider_processing_services_refuse_to_run(self):
+        with self.assertRaises(InboundIntegrationError):
+            process_inbound_event(999999)
+        with self.assertRaises(OutboundIntegrationError):
+            process_outbound_job(999999)

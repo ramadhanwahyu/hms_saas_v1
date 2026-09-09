@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+
+{% block title %}Akses Hotel Tidak Tersedia - Sohib Hotel{% endblock %}
+{% block page_title %}Akses hotel tidak tersedia{% endblock %}
+
+{% block content %}
+<section class="card" style="max-width: 640px;">
+    <p class="dashboard-eyebrow">Status akun hotel</p>
+    <h2 style="margin-top: 0;">Akses operasional tidak tersedia</h2>
+    <p style="color: var(--muted); line-height: 1.6;">{{ hotel_access_message }}</p>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="button-secondary">Keluar</button></form>
+</section>
+{% endblock %}

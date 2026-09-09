@@ -4,10 +4,20 @@ from django.contrib import messages
 from django.db.models.deletion import ProtectedError
 from django.db.models import Count
 from django.db import transaction
+from django.views.decorators.http import require_GET, require_POST
 from decimal import Decimal, ROUND_HALF_UP
 from bookings.models import BookingItem
-from dashboard.decorators import hotel_required
+from dashboard.decorators import hotel_required, manager_required
 from .models import Room, RoomCategory
+from .services import (
+    RoomLifecycleError,
+    active_room_assignments,
+    delete_unused_room,
+    retire_room,
+    room_has_any_history,
+    restore_room,
+    update_room_configuration,
+)
 
 
 def format_rupiah(amount):
@@ -27,8 +37,11 @@ def formatted_categories(hotel):
 @hotel_required
 def room_list(request):
     hotel = request.user.employee.hotel
+    rooms_query = Room.objects.filter(hotel=hotel)
+    if not request.user.employee.is_manager():
+        rooms_query = rooms_query.filter(lifecycle_status=Room.LifecycleStatus.ACTIVE)
     # Kelompokkan berdasarkan kategori, lalu urutkan nomor kamar dalam kategori tersebut.
-    rooms = list(Room.objects.filter(hotel=hotel).select_related('category').order_by(
+    rooms = list(rooms_query.select_related('category', 'retired_by').order_by(
         'category__name', 'room_number'
     ))
     room_groups = []
@@ -47,6 +60,7 @@ def room_list(request):
 # --- CREATE: Tambah Kamar Baru ---
 @login_required
 @hotel_required
+@manager_required
 def room_add(request):
     hotel = request.user.employee.hotel
     categories = formatted_categories(hotel)
@@ -80,6 +94,7 @@ def room_add(request):
 # --- UPDATE: Edit Kamar ---
 @login_required
 @hotel_required
+@manager_required
 def room_edit(request, pk):
     hotel = request.user.employee.hotel
     room = get_object_or_404(Room, id=pk, hotel=hotel)
@@ -90,16 +105,19 @@ def room_edit(request, pk):
         category_id = request.POST.get('category_id')
         status = request.POST.get('operational_status')
         
-        # Validasi jika nomor kamar diganti ke nomor yang sudah ada (selain kamar ini sendiri)
-        if new_room_number != room.room_number and Room.objects.filter(hotel=hotel, room_number=new_room_number).exists():
-            messages.error(request, f"Gagal: Kamar nomor {new_room_number} sudah dipakai!")
+        try:
+            room = update_room_configuration(
+                hotel=hotel,
+                room_id=room.id,
+                room_number=new_room_number,
+                category_id=category_id,
+                operational_status=status,
+                actor=request.user,
+                reason=request.POST.get('reason'),
+            )
+        except (RoomLifecycleError, RoomCategory.DoesNotExist, ValueError) as exc:
+            messages.error(request, f'GAGAL: {exc}')
         else:
-            with transaction.atomic():
-                room.room_number = new_room_number
-                room.category = get_object_or_404(RoomCategory, id=category_id, hotel=hotel)
-                room.operational_status = status
-                room.save()
-            
             messages.success(request, f"Kamar {new_room_number} berhasil diperbarui.")
             return redirect('rooms:room_list')
             
@@ -113,19 +131,74 @@ def room_edit(request, pk):
 # --- DELETE: Hapus Kamar ---
 @login_required
 @hotel_required
+@manager_required
+@require_GET
+def room_delete_confirm(request, pk):
+    hotel = request.user.employee.hotel
+    room = get_object_or_404(Room, id=pk, hotel=hotel)
+    has_history = room_has_any_history(room)
+    active_assignments_count = active_room_assignments(room).count()
+    return render(request, 'rooms/confirm_delete.html', {
+        'room': room,
+        'has_history': has_history,
+        'active_assignments_count': active_assignments_count,
+    })
+
+
+@login_required
+@hotel_required
+@manager_required
+@require_POST
 def room_delete(request, pk):
     hotel = request.user.employee.hotel
     room = get_object_or_404(Room, id=pk, hotel=hotel)
-    
-    if request.method == 'POST':
-        # Catatan: Hati-hati, jika kamar ini pernah dibooking (ada di BookingItem), 
-        # maka data BookingItem.room akan menjadi NULL karena 'on_delete=models.SET_NULL'
-        with transaction.atomic():
-            room.delete()
-        messages.success(request, f"Kamar {room.room_number} berhasil dihapus.")
+    try:
+        room_number = delete_unused_room(hotel=hotel, room_id=room.id)
+    except RoomLifecycleError as exc:
+        messages.error(request, f'GAGAL: {exc}')
         return redirect('rooms:room_list')
-        
-    return render(request, 'rooms/confirm_delete.html', {'room': room})
+    messages.success(request, f"Kamar {room_number} berhasil dihapus.")
+    return redirect('rooms:room_list')
+
+
+@login_required
+@hotel_required
+@manager_required
+@require_POST
+def room_retire(request, pk):
+    hotel = request.user.employee.hotel
+    room = get_object_or_404(Room, id=pk, hotel=hotel)
+    try:
+        retire_room(
+            hotel=hotel,
+            room_id=room.id,
+            actor=request.user,
+            reason=request.POST.get('reason'),
+        )
+    except RoomLifecycleError as exc:
+        messages.error(request, f'GAGAL: {exc}')
+    else:
+        messages.success(request, f'Kamar {room.room_number} berhasil diarsipkan.')
+    return redirect('rooms:room_list')
+
+
+@login_required
+@hotel_required
+@manager_required
+@require_POST
+def room_restore(request, pk):
+    hotel = request.user.employee.hotel
+    room = get_object_or_404(Room, id=pk, hotel=hotel)
+    try:
+        restore_room(hotel=hotel, room_id=room.id, actor=request.user)
+    except RoomLifecycleError as exc:
+        messages.error(request, f'GAGAL: {exc}')
+    else:
+        messages.success(
+            request,
+            f'Kamar {room.room_number} dipulihkan dengan status Maintenance untuk pemeriksaan.',
+        )
+    return redirect('rooms:room_list')
 
 # ==========================================
 # CRUD KATEGORI KAMAR
@@ -134,6 +207,7 @@ def room_delete(request, pk):
 # --- READ: Daftar Kategori ---
 @login_required
 @hotel_required
+@manager_required
 def category_list(request):
     hotel = request.user.employee.hotel
     categories = RoomCategory.objects.filter(hotel=hotel).annotate(
@@ -146,6 +220,7 @@ def category_list(request):
 # --- CREATE: Tambah Kategori ---
 @login_required
 @hotel_required
+@manager_required
 def category_add(request):
     hotel = request.user.employee.hotel
     
@@ -171,6 +246,7 @@ def category_add(request):
 # --- UPDATE: Edit Kategori ---
 @login_required
 @hotel_required
+@manager_required
 def category_edit(request, pk):
     hotel = request.user.employee.hotel
     category = get_object_or_404(RoomCategory, id=pk, hotel=hotel)
@@ -198,29 +274,38 @@ def category_edit(request, pk):
 # --- DELETE: Hapus Kategori ---
 @login_required
 @hotel_required
-def category_delete(request, pk):
+@manager_required
+@require_GET
+def category_delete_confirm(request, pk):
     hotel = request.user.employee.hotel
     category = get_object_or_404(RoomCategory, id=pk, hotel=hotel)
     booking_items_count = BookingItem.objects.filter(room_category=category).count()
-    
-    if request.method == 'POST':
-        # PROTEKSI KRUSIAL: Jangan biarkan kategori dihapus jika ada kamar di dalamnya
-        if category.rooms.exists():
-            messages.error(request, f"GAGAL: Kategori '{category.name}' tidak bisa dihapus karena masih ada kamar fisik yang menggunakannya!")
-            return redirect('rooms:category_list')
-        if booking_items_count:
-            messages.error(request, f"GAGAL: Kategori '{category.name}' tidak bisa dihapus karena dipakai oleh {booking_items_count} histori booking.")
-            return redirect('rooms:category_list')
-
-        try:
-            category.delete()
-        except ProtectedError:
-            messages.error(request, f"GAGAL: Kategori '{category.name}' masih dipakai oleh histori booking dan tidak dapat dihapus.")
-            return redirect('rooms:category_list')
-        messages.success(request, f"Kategori '{category.name}' berhasil dihapus.")
-        return redirect('rooms:category_list')
-        
     return render(request, 'rooms/category_confirm_delete.html', {
         'category': category,
         'booking_items_count': booking_items_count,
     })
+
+
+@login_required
+@hotel_required
+@manager_required
+@require_POST
+def category_delete(request, pk):
+    hotel = request.user.employee.hotel
+    category = get_object_or_404(RoomCategory, id=pk, hotel=hotel)
+    booking_items_count = BookingItem.objects.filter(room_category=category).count()
+    if category.rooms.exists():
+        messages.error(request, f"GAGAL: Kategori '{category.name}' tidak bisa dihapus karena masih ada kamar fisik yang menggunakannya!")
+        return redirect('rooms:category_list')
+    if booking_items_count:
+        messages.error(request, f"GAGAL: Kategori '{category.name}' tidak bisa dihapus karena dipakai oleh {booking_items_count} histori booking.")
+        return redirect('rooms:category_list')
+
+    category_name = category.name
+    try:
+        category.delete()
+    except ProtectedError:
+        messages.error(request, f"GAGAL: Kategori '{category_name}' masih dipakai oleh histori booking dan tidak dapat dihapus.")
+        return redirect('rooms:category_list')
+    messages.success(request, f"Kategori '{category_name}' berhasil dihapus.")
+    return redirect('rooms:category_list')

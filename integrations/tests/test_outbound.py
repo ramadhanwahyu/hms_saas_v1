@@ -30,6 +30,7 @@ from integrations.services.outbound import (
 from rooms.models import Room, RoomCategory
 
 
+@override_settings(DISTRIBUTION_INTEGRATIONS_ENABLED=True)
 class OutboundAvailabilityTests(TestCase):
     check_in = date(2026, 10, 10)
     check_out = date(2026, 10, 12)
@@ -134,7 +135,12 @@ class OutboundAvailabilityTests(TestCase):
     def test_worker_recomputes_desired_state_instead_of_sending_stale_snapshot(self):
         booking = self.create_local_booking()
         creation_job = OutboundSyncJob.objects.get()
-        cancel_booking(hotel=self.hotel, booking_id=booking.id)
+        cancel_booking(
+            hotel=self.hotel,
+            booking_id=booking.id,
+            actor=None,
+            reason='Pembatalan pengujian outbox.',
+        )
 
         process_outbound_job(creation_job.id)
 

@@ -1,0 +1,7 @@
+{% if messages %}
+  <section class="platform-message-stack" aria-label="Status tindakan" aria-live="polite">
+    {% for message in messages %}
+      <div class="platform-message platform-message-{{ message.tags|default:'info' }}"{% if message.tags == 'error' %} role="alert"{% else %} role="status"{% endif %}>{{ message }}</div>
+    {% endfor %}
+  </section>
+{% endif %}

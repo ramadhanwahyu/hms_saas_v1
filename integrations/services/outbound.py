@@ -7,6 +7,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from core.services import operational_hotel_filter
 from integrations.adapters import AdapterNotFoundError, adapter_registry
 from integrations.contracts import (
     AdapterCapability,
@@ -43,6 +44,8 @@ def enqueue_availability_sync(
     mutation. The function is intentionally a no-op for hotels without an
     active mapping.
     """
+    if not settings.DISTRIBUTION_INTEGRATIONS_ENABLED:
+        return OutboundEnqueueResult(jobs=())
     if room_category.hotel_id != hotel.id:
         raise OutboundIntegrationError(
             'Kategori kamar tidak berasal dari hotel yang akan disinkronkan.'
@@ -51,14 +54,17 @@ def enqueue_availability_sync(
         raise OutboundIntegrationError(
             'Koneksi tidak berasal dari hotel yang akan disinkronkan.'
         )
+    if not hotel.is_operational_on():
+        return OutboundEnqueueResult(jobs=())
     validate_stay_dates(date_from, date_to)
     with transaction.atomic():
         mappings = DistributionRoomTypeMapping.objects.select_for_update().filter(
             connection__hotel=hotel,
-            connection__hotel__is_active=True,
             connection__is_active=True,
             room_category=room_category,
             is_active=True,
+        ).filter(
+            operational_hotel_filter(prefix='connection__hotel__')
         ).select_related('connection').order_by('id')
         if connection is not None:
             mappings = mappings.filter(connection=connection)
@@ -120,11 +126,15 @@ def eligible_outbound_jobs():
             next_attempt_at__isnull=False,
             next_attempt_at__lte=now,
         )
+    ).filter(
+        operational_hotel_filter(prefix='connection__hotel__')
     ).order_by('created_at')
 
 
 def requeue_outbound_job(*, connection, job_id):
     """Requeue a failed job; the external call remains the worker's responsibility."""
+    if not settings.DISTRIBUTION_INTEGRATIONS_ENABLED:
+        raise OutboundIntegrationError('Integrasi distribusi dinonaktifkan untuk rilis ini.')
     with transaction.atomic():
         job = OutboundSyncJob.objects.select_for_update().get(
             id=job_id,
@@ -167,7 +177,9 @@ def recover_stale_outbound_jobs(*, stale_after=None):
 
 
 def enqueue_availability_reconciliation(*, connection):
-    if not connection.is_active or not connection.hotel.is_active:
+    if not settings.DISTRIBUTION_INTEGRATIONS_ENABLED:
+        raise OutboundIntegrationError('Integrasi distribusi dinonaktifkan untuk rilis ini.')
+    if not connection.is_active or not connection.hotel.is_operational_on():
         raise OutboundIntegrationError('Koneksi atau hotel tidak aktif.')
     jobs = []
     for mapping in connection.room_type_mappings.filter(is_active=True).select_related(
@@ -244,6 +256,8 @@ def _finish_success(job_id, lease_token, remote_request_id):
 
 def process_outbound_job(job_id):
     """Push current canonical availability; never trust a stale payload in the job."""
+    if not settings.DISTRIBUTION_INTEGRATIONS_ENABLED:
+        raise OutboundIntegrationError('Integrasi distribusi dinonaktifkan untuk rilis ini.')
     with transaction.atomic():
         job = OutboundSyncJob.objects.select_for_update().select_related(
             'connection__hotel',
@@ -278,7 +292,7 @@ def process_outbound_job(job_id):
         date_to = job.date_to
         idempotency_key = str(job.idempotency_key)
 
-    if not connection.is_active or not connection.hotel.is_active:
+    if not connection.is_active or not connection.hotel.is_operational_on():
         return _finish_failure(
             job_id,
             lease_token,

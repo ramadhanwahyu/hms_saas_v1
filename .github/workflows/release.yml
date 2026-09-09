@@ -1,0 +1,71 @@
+name: Release gates
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  postgresql:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: hms_ci
+          POSTGRES_USER: hms_ci
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U hms_ci -d hms_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DJANGO_DEBUG: 'true'
+      DJANGO_DB_ENGINE: postgresql
+      DJANGO_DB_HOST: 127.0.0.1
+      DJANGO_DB_PORT: '5432'
+      DJANGO_DB_NAME: hms_ci
+      DJANGO_DB_USER: hms_ci
+      DJANGO_DB_PASSWORD: ci-only-password
+      DJANGO_DB_SSLMODE: disable
+      DISTRIBUTION_INTEGRATIONS_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16 libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
+      - run: pip install -r requirements.txt
+      - run: pip check
+      - run: python manage.py check
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python manage.py test
+      - name: Fresh migration and restore rehearsal
+        run: |
+          python manage.py migrate --noinput
+          python manage.py shell -c "from core.models import Hotel; Hotel.objects.create(name='Restore sentinel', address='CI', phone='1', email='ci@example.com')"
+          mkdir -m 700 backups
+          python deploy/database_backup.py backup backups/ci.dump
+          PGPASSWORD="$DJANGO_DB_PASSWORD" createdb -h 127.0.0.1 -U hms_ci hms_restore_ci
+          python deploy/database_backup.py restore-drill backups/ci.dump --database hms_restore_ci
+          DJANGO_DB_NAME=hms_restore_ci python manage.py migrate --check
+          DJANGO_DB_NAME=hms_restore_ci python manage.py shell -c "from core.models import Hotel; assert Hotel.objects.filter(name='Restore sentinel').count() == 1"
+      - name: Production system checks
+        env:
+          DJANGO_DEBUG: 'false'
+          DJANGO_SECRET_KEY: ci-only-Yj5BNvM8Qh4DxG7wE2sZ6pT3rL9kC1aF0uV!bH$eR@z
+          DJANGO_ALLOWED_HOSTS: localhost
+          DJANGO_CSRF_TRUSTED_ORIGINS: https://localhost
+          DJANGO_EMAIL_HOST: smtp.example.com
+        run: python manage.py check --deploy --fail-level WARNING
+  container:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose configuration
+        env:
+          HMS_DOMAIN: hms.example.com
+          HMS_TLS_DIRECTORY: /tmp/hms-ci-tls
+        run: |
+          touch .env
+          docker compose config --quiet
+      - run: docker build -t hms:ci .
+      - name: Verify PDF system libraries
+        run: docker run --rm --entrypoint python hms:ci -c "from weasyprint import HTML; assert HTML(string='<p>Rp 100.000</p>').write_pdf().startswith(b'%PDF')"

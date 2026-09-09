@@ -7,6 +7,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from core.services import operational_hotel_filter
 from bookings.services import (
     BookingLifecycleError,
     BookingLineInput,
@@ -49,7 +50,9 @@ class InboundIngestionResult:
 
 def ingest_inbound_payload(*, connection, payload, headers=None):
     """Verify, normalize, and durably store an inbound provider payload."""
-    if not connection.is_active or not connection.hotel.is_active:
+    if not settings.DISTRIBUTION_INTEGRATIONS_ENABLED:
+        raise InboundIntegrationError('Integrasi distribusi dinonaktifkan untuk rilis ini.')
+    if not connection.is_active or not connection.hotel.is_operational_on():
         raise InboundIntegrationError('Koneksi distribusi tidak aktif.')
     headers = headers or {}
     try:
@@ -112,10 +115,14 @@ def eligible_inbound_events(*, include_blocked=False):
     )
     if include_blocked:
         query |= Q(status=InboundEvent.Status.BLOCKED)
-    return InboundEvent.objects.filter(query).order_by('received_at')
+    return InboundEvent.objects.filter(query).filter(
+        operational_hotel_filter(prefix='connection__hotel__')
+    ).order_by('received_at')
 
 
 def requeue_inbound_event(*, connection, event_id):
+    if not settings.DISTRIBUTION_INTEGRATIONS_ENABLED:
+        raise InboundIntegrationError('Integrasi distribusi dinonaktifkan untuk rilis ini.')
     """Requeue a failed/blocked event without processing it in the web request."""
     with transaction.atomic():
         event = InboundEvent.objects.select_for_update().get(
@@ -368,6 +375,8 @@ def _apply_event(event, normalized_event):
             cancel_booking(
                 hotel=event.connection.hotel,
                 booking_id=external_reservation.booking_id,
+                actor=None,
+                reason='Pembatalan diterima dari provider distribusi.',
             )
         except BookingLifecycleError as exc:
             external_reservation.sync_state = ExternalReservation.SyncState.REQUIRES_ATTENTION
@@ -391,6 +400,8 @@ def _apply_event(event, normalized_event):
 
 def process_inbound_event(event_id):
     """Apply one durable inbound event to HMS through booking domain services."""
+    if not settings.DISTRIBUTION_INTEGRATIONS_ENABLED:
+        raise InboundIntegrationError('Integrasi distribusi dinonaktifkan untuk rilis ini.')
     try:
         with transaction.atomic():
             event = InboundEvent.objects.select_for_update().select_related(
@@ -406,7 +417,7 @@ def process_inbound_event(event_id):
                 )
             ):
                 return event
-            if not event.connection.is_active or not event.connection.hotel.is_active:
+            if not event.connection.is_active or not event.connection.hotel.is_operational_on():
                 return _set_event_result(
                     event,
                     InboundEvent.Status.BLOCKED,

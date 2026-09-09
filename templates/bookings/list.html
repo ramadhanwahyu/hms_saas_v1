@@ -24,7 +24,7 @@
     {% endif %}
 
     <section class="card booking-list-card">
-        <form method="get" class="booking-list-filters">
+        <form method="get" class="booking-list-filters" novalidate>
             <div class="booking-search-field">
                 <label for="booking-search">Cari booking</label>
                 <input id="booking-search" type="search" name="q" value="{{ search_query }}" class="form-control" placeholder="Nama tamu atau nomor kamar">
@@ -68,7 +68,7 @@
                             <td><span class="booking-stay-date">{{ b.check_in_date|date:"d M Y" }}</span><span class="booking-stay-separator">→</span><span class="booking-stay-date">{{ b.check_out_date|date:"d M Y" }}</span></td>
                             <td><span class="badge booking-status-{{ b.status|lower }}">{{ b.get_status_display }}</span></td>
                             <td><strong class="booking-total">Rp {{ b.total_amount_rupiah }}</strong></td>
-                            <td class="booking-row-action"><div class="booking-row-actions"><a href="{% url 'bookings:detail_booking' b.id %}" class="booking-detail-link">Detail</a><a href="{% url 'bookings:edit_booking' b.id %}" class="booking-inline-action">Edit</a>{% if b.status == 'PENDING' or b.status == 'CONFIRMED' %}<a href="{% url 'bookings:cancel_booking' b.id %}" class="booking-inline-action booking-delete-link">Batalkan</a>{% endif %}</div></td>
+                            <td class="booking-row-action"><div class="booking-row-actions"><a href="{% url 'bookings:detail_booking' b.id %}" class="booking-detail-link">Detail</a><a href="{% url 'bookings:edit_booking' b.id %}" class="booking-inline-action">Edit</a>{% if b.status == 'PENDING' or b.status == 'CONFIRMED' %}<a href="{% url 'bookings:cancel_booking_confirm' b.id %}" class="booking-inline-action booking-delete-link">Batalkan</a>{% else %}<button type="button" class="booking-inline-action booking-cancel-disabled" disabled title="Booking berstatus {{ b.get_status_display }} tidak dapat dibatalkan" aria-label="Batalkan tidak tersedia: {{ b.get_status_display }}">Batalkan</button>{% endif %}</div></td>
                         </tr>
                     {% empty %}
                         <tr><td colspan="6" class="booking-list-empty"><strong>Belum ada booking yang sesuai.</strong><span>Coba ubah pencarian atau buat booking baru.</span></td></tr>

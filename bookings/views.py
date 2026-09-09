@@ -4,18 +4,16 @@ from django.utils import timezone
 from datetime import datetime, date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import os
-from django.db import transaction
-from django.db.models import Sum, Prefetch # Tambahkan import ini untuk menghitung total
+from django.db.models import Prefetch
 from rooms.models import Room
-from .models import Booking, BookingItem, Payment
+from .models import Booking, BookingItem
 from rooms.models import RoomCategory 
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.contrib import messages
 from django.template.loader import render_to_string
 from django.http import HttpResponse
-from django.views.decorators.http import require_POST
-from django.db.models import Sum
+from django.views.decorators.http import require_GET, require_POST
 import calendar
 import openpyxl
 from dashboard.decorators import hotel_required, manager_required
@@ -24,9 +22,11 @@ from .services import (
     BookingAddonInput,
     BookingLifecycleError,
     BookingLineInput,
-    apply_booking_status_transition,
+    BookingPaymentError,
     cancel_booking as cancel_booking_service,
     create_booking as create_booking_service,
+    get_booking_payment_summary,
+    record_booking_payment,
     reschedule_booking,
     transition_booking,
 )
@@ -111,20 +111,31 @@ def booking_list(request):
 # --- CANCELLATION: histori booking dan pembayaran tetap dipertahankan ---
 @login_required
 @hotel_required
+@require_GET
+def cancel_booking_confirm(request, pk):
+    hotel = request.user.employee.hotel
+    booking = get_object_or_404(Booking, id=pk, hotel=hotel)
+    return render(request, 'bookings/confirm_delete.html', {'booking': booking})
+
+
+@login_required
+@hotel_required
+@require_POST
 def cancel_booking(request, pk):
     hotel = request.user.employee.hotel
     booking = get_object_or_404(Booking, id=pk, hotel=hotel)
-
-    if request.method == 'POST':
-        try:
-            cancel_booking_service(hotel=hotel, booking_id=booking.id)
-        except BookingLifecycleError as exc:
-            messages.error(request, f'GAGAL: {exc}')
-            return redirect('bookings:detail_booking', pk=booking.id)
-        messages.success(request, f"Booking {booking.booking_reference} berhasil dibatalkan.")
-        return redirect('bookings:booking_list')
-
-    return render(request, 'bookings/confirm_delete.html', {'booking': booking})
+    try:
+        cancel_booking_service(
+            hotel=hotel,
+            booking_id=booking.id,
+            actor=request.user,
+            reason=request.POST.get('reason'),
+        )
+    except BookingLifecycleError as exc:
+        messages.error(request, f'GAGAL: {exc}')
+        return redirect('bookings:detail_booking', pk=booking.id)
+    messages.success(request, f"Booking {booking.booking_reference} berhasil dibatalkan.")
+    return redirect('bookings:booking_list')
 
 
 @login_required
@@ -165,13 +176,23 @@ def edit_booking(request, pk):
                 check_in_date=cin_date,
                 check_out_date=cout_date,
                 notes=notes,
+                actor=request.user,
+                refund_method=request.POST.get('refund_method'),
+                refund_reason=request.POST.get('refund_reason'),
             )
         except BookingLifecycleError as exc:
             messages.error(request, f'GAGAL: {exc}')
             return redirect('bookings:edit_booking', pk=pk)
 
         duration = (booking.check_out_date - booking.check_in_date).days
-        messages.success(request, f"Jadwal diperbarui. Total tagihan disesuaikan otomatis untuk {duration} malam.")
+        if getattr(booking, 'generated_refund', None):
+            messages.success(
+                request,
+                f'Jadwal diperbarui untuk {duration} malam dan refund otomatis '
+                f'Rp {format_rupiah(booking.generated_refund.amount)} telah dicatat.',
+            )
+        else:
+            messages.success(request, f"Jadwal diperbarui. Total tagihan disesuaikan otomatis untuk {duration} malam.")
         return redirect('bookings:detail_booking', pk=booking.id)
         
     return render(request, 'bookings/edit.html', {
@@ -188,7 +209,10 @@ def add_booking(request):
     min_check_in_date = operational_date()
     room_id = request.GET.get('room_id')
     selected_room = Room.objects.filter(
-        id=room_id, hotel=hotel, operational_status='READY'
+        id=room_id,
+        hotel=hotel,
+        lifecycle_status=Room.LifecycleStatus.ACTIVE,
+        operational_status='READY',
     ).first() if room_id else None
 
     def render_form(error=None, **values):
@@ -196,7 +220,9 @@ def add_booking(request):
         return render(request, 'bookings/add.html', {
             'error': error,
             'available_rooms': Room.objects.filter(
-                hotel=hotel, operational_status='READY'
+                hotel=hotel,
+                lifecycle_status=Room.LifecycleStatus.ACTIVE,
+                operational_status='READY',
             ).select_related('category').order_by('category__name', 'room_number'),
             'today': values.get('check_in_date', min_check_in_date.strftime('%Y-%m-%d')),
             'min_check_in_date': min_check_in_date.strftime('%Y-%m-%d'),
@@ -250,7 +276,11 @@ def add_booking(request):
         if len(set(parsed_room_ids)) != len(parsed_room_ids):
             return render_form('GAGAL: Kamar yang sama tidak boleh dipilih lebih dari sekali.', **form_values)
 
-        rooms = list(Room.objects.filter(id__in=parsed_room_ids, hotel=hotel).select_related('category'))
+        rooms = list(Room.objects.filter(
+            id__in=parsed_room_ids,
+            hotel=hotel,
+            lifecycle_status=Room.LifecycleStatus.ACTIVE,
+        ).select_related('category'))
         rooms_by_id = {room.id: room for room in rooms}
         if len(rooms_by_id) != len(parsed_room_ids):
             return render_form('GAGAL: Salah satu kamar tidak ditemukan pada hotel Anda.', **form_values)
@@ -323,7 +353,12 @@ def action_check_in(request, pk):
     hotel = request.user.employee.hotel
     booking = get_object_or_404(Booking, id=pk, hotel=hotel)
     try:
-        transition_booking(hotel=hotel, booking_id=booking.id, target_status='CHECKED_IN')
+        transition_booking(
+            hotel=hotel,
+            booking_id=booking.id,
+            target_status='CHECKED_IN',
+            actor=request.user,
+        )
     except BookingLifecycleError as exc:
         messages.error(request, f'GAGAL: {exc}')
     return redirect('bookings:detail_booking', pk=pk)
@@ -335,7 +370,13 @@ def action_check_out(request, pk):
     hotel = request.user.employee.hotel
     booking = get_object_or_404(Booking, id=pk, hotel=hotel)
     try:
-        transition_booking(hotel=hotel, booking_id=booking.id, target_status='CHECKED_OUT')
+        transition_booking(
+            hotel=hotel,
+            booking_id=booking.id,
+            target_status='CHECKED_OUT',
+            actor=request.user,
+            checkout_exception_reason=request.POST.get('checkout_exception_reason'),
+        )
     except BookingLifecycleError as exc:
         messages.error(request, f'GAGAL: {exc}')
     return redirect('bookings:detail_booking', pk=pk)
@@ -350,13 +391,9 @@ def detail_booking(request, pk):
     hotel = request.user.employee.hotel
     booking = get_object_or_404(Booking.objects.select_related('guest'), id=pk, hotel=hotel)
     
-    # Hitung total uang masuk (selain Refund)
-    paid_amount = Payment.objects.filter(booking=booking).exclude(payment_type='REFUND').aggregate(Sum('amount'))['amount__sum'] or 0
-    # Hitung total uang keluar (Refund)
-    refund_amount = Payment.objects.filter(booking=booking, payment_type='REFUND').aggregate(Sum('amount'))['amount__sum'] or 0
-    
-    total_paid = paid_amount - refund_amount
-    balance_due = booking.total_amount - total_paid
+    payment_summary = get_booking_payment_summary(booking)
+    total_paid = payment_summary.net_paid
+    balance_due = payment_summary.balance_due
     abs_balance = abs(balance_due)
 
     # HITUNG DURASI (MALAM)
@@ -402,6 +439,15 @@ def detail_booking(request, pk):
         'booking_total_rupiah': format_rupiah(booking.total_amount),
         'total_paid_rupiah': format_rupiah(total_paid),
         'balance_due_rupiah': format_rupiah(abs_balance),
+        'can_record_incoming_payment': booking.status in {'PENDING', 'CONFIRMED', 'CHECKED_IN'},
+        'can_refund': total_paid > 0 and (
+            balance_due < 0 or booking.status in {'CANCELED', 'CHECKED_OUT'}
+        ),
+        'refund_suggested_rupiah': format_rupiah(
+            abs(balance_due) if balance_due < 0 else total_paid
+        ),
+        'is_manager': request.user.employee.is_manager(),
+        'checkout_exception': getattr(booking, 'checkout_exception', None),
     }
     return render(request, 'bookings/detail.html', context)
 
@@ -414,56 +460,22 @@ def add_payment(request, pk):
     booking = get_object_or_404(Booking, id=pk, hotel=hotel)
     payment_method = request.POST.get('payment_method')
     payment_type = request.POST.get('payment_type')
-
-    valid_methods = {value for value, _ in Payment.PAYMENT_METHOD_CHOICES}
-    valid_types = {value for value, _ in Payment.TYPE_CHOICES}
-    if payment_method not in valid_methods or payment_type not in valid_types:
-        messages.error(request, 'GAGAL: Jenis atau metode pembayaran tidak valid.')
-        return redirect('bookings:detail_booking', pk=pk)
-
     try:
-        amount = Decimal(request.POST.get('amount', ''))
-        if not amount.is_finite() or amount.as_tuple().exponent < -2 or amount.adjusted() > 9 or amount <= 0:
-            raise ValueError
-    except (InvalidOperation, TypeError, ValueError):
-        messages.error(request, 'GAGAL: Nominal pembayaran tidak valid.')
-        return redirect('bookings:detail_booking', pk=pk)
-
-    with transaction.atomic():
-        booking = get_object_or_404(Booking.objects.select_for_update(), id=pk, hotel=hotel)
-        paid_amount = Payment.objects.filter(booking=booking).exclude(payment_type='REFUND').aggregate(
-            Sum('amount')
-        )['amount__sum'] or Decimal('0')
-        refund_amount = Payment.objects.filter(booking=booking, payment_type='REFUND').aggregate(
-            Sum('amount')
-        )['amount__sum'] or Decimal('0')
-        net_paid = paid_amount - refund_amount
-        balance_due = booking.total_amount - net_paid
-
-        if payment_type == 'REFUND':
-            if amount > net_paid:
-                messages.error(request, 'GAGAL: Nominal refund tidak boleh melebihi pembayaran bersih yang diterima.')
-                return redirect('bookings:detail_booking', pk=pk)
-        else:
-            if balance_due <= 0:
-                messages.error(request, 'GAGAL: Booking ini tidak memiliki sisa tagihan untuk dibayar.')
-                return redirect('bookings:detail_booking', pk=pk)
-            if amount > balance_due:
-                messages.error(request, 'GAGAL: Nominal pembayaran tidak boleh melebihi sisa tagihan.')
-                return redirect('bookings:detail_booking', pk=pk)
-            if payment_type == 'FULL' and amount != balance_due:
-                messages.error(request, 'GAGAL: Pelunasan harus sama dengan seluruh sisa tagihan. Gunakan DP untuk pembayaran sebagian.')
-                return redirect('bookings:detail_booking', pk=pk)
-
-        Payment.objects.create(
-            booking=booking,
-            amount=amount,
+        record_booking_payment(
+            hotel=hotel,
+            booking_id=booking.id,
+            amount=request.POST.get('amount'),
             payment_method=payment_method,
             payment_type=payment_type,
+            actor=request.user,
+            reason=request.POST.get('reason'),
+            reference_number=request.POST.get('reference_number'),
         )
-        if payment_type != 'REFUND' and booking.status == 'PENDING':
-            apply_booking_status_transition(booking, 'CONFIRMED')
-        messages.success(request, 'Pembayaran berhasil dicatat.')
+    except (BookingPaymentError, Booking.DoesNotExist) as exc:
+        messages.error(request, f'GAGAL: {exc}')
+    else:
+        action_label = 'Refund' if payment_type == 'REFUND' else 'Pembayaran'
+        messages.success(request, f'{action_label} berhasil dicatat.')
 
     return redirect('bookings:detail_booking', pk=pk)
 
@@ -479,13 +491,9 @@ def invoice_thermal(request, pk):
     hotel = request.user.employee.hotel
     booking = get_object_or_404(Booking, id=pk, hotel=hotel)
     
-    # Hitung total uang masuk (selain Refund)
-    paid_amount = Payment.objects.filter(booking=booking).exclude(payment_type='REFUND').aggregate(Sum('amount'))['amount__sum'] or 0
-    # Hitung total uang keluar (Refund)
-    refund_amount = Payment.objects.filter(booking=booking, payment_type='REFUND').aggregate(Sum('amount'))['amount__sum'] or 0
-    
-    total_paid = paid_amount - refund_amount
-    balance_due = booking.total_amount - total_paid
+    payment_summary = get_booking_payment_summary(booking)
+    total_paid = payment_summary.net_paid
+    balance_due = payment_summary.balance_due
     
     duration = (booking.check_out_date - booking.check_in_date).days
     if duration < 1: duration = 1
@@ -529,13 +537,9 @@ def invoice_pdf(request, pk):
     hotel = request.user.employee.hotel
     booking = get_object_or_404(Booking, id=pk, hotel=hotel)
     
-    # Hitung total uang masuk (selain Refund)
-    paid_amount = Payment.objects.filter(booking=booking).exclude(payment_type='REFUND').aggregate(Sum('amount'))['amount__sum'] or 0
-    # Hitung total uang keluar (Refund)
-    refund_amount = Payment.objects.filter(booking=booking, payment_type='REFUND').aggregate(Sum('amount'))['amount__sum'] or 0
-    
-    total_paid = paid_amount - refund_amount
-    balance_due = booking.total_amount - total_paid
+    payment_summary = get_booking_payment_summary(booking)
+    total_paid = payment_summary.net_paid
+    balance_due = payment_summary.balance_due
     
     duration = (booking.check_out_date - booking.check_in_date).days
     if duration < 1: duration = 1
@@ -620,7 +624,10 @@ def booking_calendar(request):
     end_date = date(target_year, target_month, num_days)
     
     # 4. Ambil semua Kamar
-    rooms = Room.objects.filter(hotel=hotel).select_related('category').order_by(
+    rooms = Room.objects.filter(
+        hotel=hotel,
+        lifecycle_status=Room.LifecycleStatus.ACTIVE,
+    ).select_related('category').order_by(
         'category__name', 'room_number'
     )
     
@@ -719,7 +726,10 @@ def monthly_report(request):
     start_date = date(target_year, target_month, 1)
     end_date = date(target_year, target_month, num_days)
     
-    total_rooms_count = Room.objects.filter(hotel=hotel).count()
+    total_rooms_count = Room.objects.filter(
+        hotel=hotel,
+        lifecycle_status=Room.LifecycleStatus.ACTIVE,
+    ).count()
     if total_rooms_count == 0: total_rooms_count = 1 # Hindari division by zero
 
     # Ambil semua booking yang aktif/bersinggungan dengan bulan ini
@@ -730,8 +740,8 @@ def monthly_report(request):
     ).exclude(booking__status='CANCELED').select_related('booking').prefetch_related('addons')
 
     # Variabel Akumulasi Bulanan
-    monthly_room_revenue = 0
-    monthly_addon_revenue = 0
+    monthly_room_revenue = Decimal('0')
+    monthly_addon_revenue = Decimal('0')
     total_room_nights_sold = 0
     
     # Struktur harian (Loop 1 sampai akhir bulan)
@@ -741,18 +751,18 @@ def monthly_report(request):
         curr_date = date(target_year, target_month, d)
         
         day_rooms_sold = 0
-        day_room_rev = 0
-        day_addon_rev = 0
+        day_room_rev = Decimal('0')
+        day_addon_rev = Decimal('0')
         
         for item in relevant_items:
             # Aturan Accrual: Kamar dihitung terjual jika Check-in <= Tanggal < Check-out
             if item.booking.check_in_date <= curr_date < item.booking.check_out_date:
                 day_rooms_sold += 1
-                day_room_rev += float(item.price_per_night)
+                day_room_rev += item.price_per_night
                 
                 # Hitung addon yang berlaku pada malam itu
                 for addon in item.addons.all():
-                    day_addon_rev += float(addon.price * addon.qty)
+                    day_addon_rev += addon.price * addon.qty
 
         total_room_nights_sold += day_rooms_sold
         monthly_room_revenue += day_room_rev
@@ -790,7 +800,11 @@ def monthly_report(request):
     categories = RoomCategory.objects.filter(hotel=hotel).order_by('name')
     category_stats = []
     for cat in categories:
-        cat_rooms_count = Room.objects.filter(category=cat).count()
+        cat_rooms_count = Room.objects.filter(
+            hotel=hotel,
+            category=cat,
+            lifecycle_status=Room.LifecycleStatus.ACTIVE,
+        ).count()
         if cat_rooms_count == 0: continue
         
         cat_max_nights = cat_rooms_count * num_days
@@ -846,7 +860,10 @@ def export_excel(request):
     start_date = date(target_year, target_month, 1)
     end_date = date(target_year, target_month, num_days)
     
-    total_rooms_count = Room.objects.filter(hotel=hotel).count() or 1
+    total_rooms_count = Room.objects.filter(
+        hotel=hotel,
+        lifecycle_status=Room.LifecycleStatus.ACTIVE,
+    ).count() or 1
     relevant_items = BookingItem.objects.filter(
         booking__hotel=hotel,
         booking__check_in_date__lte=end_date,
@@ -870,15 +887,15 @@ def export_excel(request):
     for d in range(1, num_days + 1):
         curr_date = date(target_year, target_month, d)
         day_rooms_sold = 0
-        day_room_rev = 0
-        day_addon_rev = 0
+        day_room_rev = Decimal('0')
+        day_addon_rev = Decimal('0')
         
         for item in relevant_items:
             if item.booking.check_in_date <= curr_date < item.booking.check_out_date:
                 day_rooms_sold += 1
-                day_room_rev += float(item.price_per_night)
+                day_room_rev += item.price_per_night
                 for addon in item.addons.all():
-                    day_addon_rev += float(addon.price * addon.qty)
+                    day_addon_rev += addon.price * addon.qty
 
         day_total_rev = day_room_rev + day_addon_rev
         occupancy_pct = round((day_rooms_sold / total_rooms_count) * 100, 1)

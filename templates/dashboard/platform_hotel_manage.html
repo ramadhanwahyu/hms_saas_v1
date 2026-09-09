@@ -1,0 +1,96 @@
+{% extends 'base.html' %}
+{% block title %}Kelola {{ hotel.name }} - Platform{% endblock %}
+{% block page_title %}Administrasi Hotel{% endblock %}
+{% block content %}
+<div class="platform-manage-page">
+  <section class="platform-manage-intro">
+    <div>
+      <p class="staff-eyebrow">Platform · {{ hotel.get_account_status_display }}</p>
+      <h2>{{ hotel.name }}</h2>
+      <p>Perbarui identitas hotel dan akun manager utama. Perubahan dicatat pada riwayat akun.</p>
+    </div>
+    <a class="button-secondary" href="{% url 'dashboard:platform_hotel_detail' hotel.id %}">Kembali ke detail</a>
+  </section>
+
+  <div class="platform-manage-grid">
+    <section class="card platform-manage-card">
+      <div class="platform-manage-heading">
+        <p class="staff-eyebrow">Profil hotel</p>
+        <h3>Data identitas</h3>
+      </div>
+      <form method="post" novalidate class="platform-manage-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="hotel">
+        {% for field in hotel_form %}
+          <div class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<small class="profile-field-error" id="{{ field.id_for_label }}-error">{{ field.errors|join:', ' }}</small>{% endif %}
+          </div>
+        {% endfor %}
+        <button class="btn-primary" type="submit">Simpan data hotel</button>
+      </form>
+    </section>
+
+    <section class="card platform-manage-card">
+      <div class="platform-manage-heading">
+        <p class="staff-eyebrow">Manager utama</p>
+        <h3>{% if manager %}{{ manager.user.first_name|default:manager.user.username }}{% else %}Belum ada manager{% endif %}</h3>
+      </div>
+      {% if manager %}
+        <form method="post" novalidate class="platform-manage-form">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="manager">
+          {% for field in manager_form %}
+            <div class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.errors %}<small class="profile-field-error" id="{{ field.id_for_label }}-error">{{ field.errors|join:', ' }}</small>{% endif %}
+            </div>
+          {% endfor %}
+          <button class="btn-primary" type="submit">Simpan data manager</button>
+        </form>
+      {% else %}
+        <p class="platform-manage-empty">Hotel ini belum mempunyai akun manager. Buat akun manager melalui alur provisioning/penggantian manager pada tahap berikutnya.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  {% if manager %}
+    <section class="card platform-reset-card">
+      <div class="platform-manage-heading">
+        <p class="staff-eyebrow">Keamanan akun</p>
+        <h3>Reset password manager</h3>
+        <p>Password lama tidak dapat dipulihkan. Manager akan diwajibkan membuat password baru saat login berikutnya.</p>
+      </div>
+      <form method="post" novalidate class="platform-manage-form platform-reset-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="reset_password">
+        <div class="form-group">
+          <label for="{{ password_form.temporary_password.id_for_label }}">{{ password_form.temporary_password.label }}</label>
+          <div class="password-input-wrap">
+            {{ password_form.temporary_password }}
+            <button class="password-visibility-toggle" type="button" onclick="togglePasswordVisibility(this)" aria-controls="{{ password_form.temporary_password.id_for_label }}" aria-pressed="false">Tampilkan</button>
+          </div>
+          {% if password_form.temporary_password.errors %}<small class="profile-field-error" id="{{ password_form.temporary_password.id_for_label }}-error">{{ password_form.temporary_password.errors|join:', ' }}</small>{% endif %}
+        </div>
+        <div class="platform-reset-confirm">
+          {{ password_form.confirm_reset }}
+          <label for="{{ password_form.confirm_reset.id_for_label }}">{{ password_form.confirm_reset.label }}</label>
+        </div>
+        {% if password_form.confirm_reset.errors %}<small class="profile-field-error">{{ password_form.confirm_reset.errors|join:', ' }}</small>{% endif %}
+        <button class="btn-sm btn-warning" type="submit">Reset password manager</button>
+      </form>
+    </section>
+  {% endif %}
+</div>
+<script>
+  function togglePasswordVisibility(button) {
+    var input = document.getElementById(button.getAttribute('aria-controls'));
+    var visible = input.type === 'text';
+    input.type = visible ? 'password' : 'text';
+    button.textContent = visible ? 'Tampilkan' : 'Sembunyikan';
+    button.setAttribute('aria-pressed', visible ? 'false' : 'true');
+  }
+</script>
+{% endblock %}

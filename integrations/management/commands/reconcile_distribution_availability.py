@@ -1,5 +1,7 @@
 from django.core.management.base import BaseCommand, CommandError
 
+from core.services import operational_hotel_filter
+from integrations.management.feature import require_distribution_integrations
 from integrations.models import DistributionConnection
 from integrations.services.outbound import enqueue_availability_reconciliation
 
@@ -15,10 +17,10 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        require_distribution_integrations()
         connections = DistributionConnection.objects.filter(
             is_active=True,
-            hotel__is_active=True,
-        ).select_related('hotel')
+        ).filter(operational_hotel_filter(prefix='hotel__')).select_related('hotel')
         connection_id = options.get('connection_id')
         if connection_id is not None:
             connections = connections.filter(id=connection_id)

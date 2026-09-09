@@ -1,0 +1,6 @@
+{% extends 'base.html' %}
+{% block title %}Tetapkan Masa Aktif - {{ hotel.name }}{% endblock %}
+{% block page_title %}Tetapkan Masa Aktif{% endblock %}
+{% block content %}
+<div class="platform-normalize-page"><section class="card platform-normalize-card"><p class="staff-eyebrow">Hotel lama</p><h2>{{ hotel.name }}</h2><p class="platform-normalize-intro">Hotel ini belum memiliki tanggal masa aktif. Tetapkan tanggal secara eksplisit agar akses dan perpanjangan pembayaran berikutnya dapat dihitung dengan benar.</p><div class="platform-normalize-notice"><strong>Batas akses berlaku sampai 23.59 WIB</strong><span>Tanggal ini menjadi baseline akses awal. Tindakan ini hanya tersedia sekali dan dicatat pada riwayat akun.</span></div><form method="post" novalidate class="platform-manage-form">{% csrf_token %}{% for field in form %}<div class="form-group"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.errors %}<small class="profile-field-error" id="{{ field.id_for_label }}-error">{{ field.errors|join:', ' }}</small>{% endif %}</div>{% endfor %}<div class="platform-normalize-actions"><a class="platform-filter-reset" href="{% url 'dashboard:platform_hotel_detail' hotel.id %}">Batal</a><button class="btn-primary" type="submit">Tetapkan masa aktif</button></div></form></section></div>
+{% endblock %}

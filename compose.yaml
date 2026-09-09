@@ -1,0 +1,40 @@
+services:
+  web:
+    build: .
+    image: hms:${HMS_RELEASE_TAG:-local}
+    env_file: .env
+    environment:
+      DJANGO_DEBUG: 'false'
+      DISTRIBUTION_INTEGRATIONS_ENABLED: 'false'
+    restart: unless-stopped
+    volumes:
+      - staticfiles:/app/staticfiles
+    # No published application port: only nginx may supply trusted proxy headers.
+    expose: ['8000']
+    healthcheck:
+      test: ['CMD', 'python', 'deploy/container_health.py']
+      interval: 30s
+      timeout: 12s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: '10m', max-file: '5'}
+  proxy:
+    image: nginx:1.28-alpine
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      HMS_DOMAIN: ${HMS_DOMAIN:?Set HMS_DOMAIN}
+    ports: ['80:80', '443:443']
+    volumes:
+      - ./deploy/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${HMS_TLS_DIRECTORY:?Set HMS_TLS_DIRECTORY}:/etc/nginx/tls:ro
+      - staticfiles:/app/staticfiles:ro
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: '10m', max-file: '5'}
+volumes:
+  staticfiles:

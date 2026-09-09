@@ -1,0 +1,22 @@
+{
+  "profile": "product-admin",
+  "sourceRoots": ["templates/bookings", "templates/rooms"],
+  "locale": "id-ID",
+  "canonicalMap": "UX-CONTRACT.md",
+  "requiredCapabilities": ["Select/Listbox", "Date", "Form", "CRUD"],
+  "ownership": {
+    "Select/Listbox": "native",
+    "Date": "native",
+    "Form": "authored",
+    "CRUD": "authored"
+  },
+  "requiredCommands": ["unit", "premium"],
+  "commands": {
+    "unit": ".\\.venv\\Scripts\\python.exe manage.py test",
+    "premium": ".\\.venv\\Scripts\\python.exe audit_project.py . --mode strict"
+  },
+  "evidence": {
+    "crudFullFlow": "bookings/tests.py",
+    "failurePaths": "rooms/tests.py"
+  }
+}

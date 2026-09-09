@@ -10,6 +10,7 @@ from django.views.decorators.http import require_POST
 from django.utils import timezone
 import uuid
 
+from core.services import operational_hotel_filter
 from dashboard.decorators import hotel_required, manager_required
 from integrations.forms import (
     DistributionConnectionForm,
@@ -66,8 +67,7 @@ def inbound_webhook(request, webhook_public_id):
     connection = DistributionConnection.objects.select_related('hotel').filter(
         webhook_public_id=webhook_public_id,
         is_active=True,
-        hotel__is_active=True,
-    ).first()
+    ).filter(operational_hotel_filter(prefix='hotel__')).first()
     if connection is None:
         return JsonResponse({'status': 'not_found'}, status=404)
     try:

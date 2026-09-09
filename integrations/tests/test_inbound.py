@@ -3,7 +3,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from bookings.models import Booking
@@ -38,6 +38,7 @@ from rooms.models import Room, RoomCategory
 from rooms.services.availability import get_category_availability
 
 
+@override_settings(DISTRIBUTION_INTEGRATIONS_ENABLED=True)
 class InboundReservationTests(TestCase):
     headers = {'X-Fake-Signature': 'fake-signature'}
 
@@ -466,6 +467,7 @@ class InboundReservationTests(TestCase):
         )
 
 
+@override_settings(DISTRIBUTION_INTEGRATIONS_ENABLED=True)
 class FakeAdapterTests(TestCase):
     def test_availability_push_can_fail_then_succeed_deterministically(self):
         state = FakeDistributionState()

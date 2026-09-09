@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}Manajemen Hotel - Sohib Hotel{% endblock %}
+{% block page_title %}Manajemen Hotel{% endblock %}
+{% block content %}
+<div class="platform-hotel-list-page">
+  <section class="dashboard-hero">
+    <div><p class="dashboard-eyebrow">Platform</p><h2 class="dashboard-title">Akun hotel</h2><p class="dashboard-subtitle">Pantau status dan masa aktif tenant dalam satu daftar.</p></div>
+    <a class="btn-primary" href="{% url 'dashboard:platform_hotel_add' %}">+ Tambah hotel</a>
+  </section>
+  <section class="platform-hotel-metrics" aria-label="Ringkasan akun hotel">
+    <a class="platform-metric-card" href="{% url 'dashboard:platform_hotel_list' %}"><span>Seluruh hotel</span><strong>{{ metrics.total }}</strong></a>
+    <a class="platform-metric-card" href="?status=ACTIVE"><span>Status aktif</span><strong>{{ metrics.active }}</strong></a>
+    <a class="platform-metric-card platform-metric-attention" href="?access=expiring"><span>Berakhir ≤ 7 hari</span><strong>{{ metrics.expiring }}</strong></a>
+    <a class="platform-metric-card platform-metric-danger" href="?access=expired"><span>Sudah berakhir</span><strong>{{ metrics.expired }}</strong></a>
+    <a class="platform-metric-card" href="?access=unset"><span>Belum ditetapkan</span><strong>{{ metrics.unset }}</strong></a>
+  </section>
+  <form method="get" class="platform-hotel-filter" novalidate>
+    <div class="platform-filter-field platform-filter-search"><label for="hotel-search">Cari hotel</label><div class="platform-search-wrap"><input class="form-control" id="hotel-search" name="q" value="{{ q }}" placeholder="Nama, email, atau telepon">{% if q %}<a class="platform-search-clear" href="{% url 'dashboard:platform_hotel_list' %}{% if status or access %}?{% if status %}status={{ status }}{% endif %}{% if status and access %}&amp;{% endif %}{% if access %}access={{ access }}{% endif %}{% endif %}" aria-label="Hapus pencarian">×</a>{% endif %}</div></div>
+    <div class="platform-filter-field"><label for="hotel-status">Status akun</label><select class="form-control" id="hotel-status" name="status"><option value="">Semua status</option>{% for value, label in status_choices %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="platform-filter-field"><label for="hotel-access">Masa aktif</label><select class="form-control" id="hotel-access" name="access"><option value="">Semua masa aktif</option><option value="current" {% if access == 'current' %}selected{% endif %}>Masih aman (&gt; 7 hari)</option><option value="expiring" {% if access == 'expiring' %}selected{% endif %}>Berakhir dalam 7 hari</option><option value="expired" {% if access == 'expired' %}selected{% endif %}>Sudah berakhir</option><option value="unset" {% if access == 'unset' %}selected{% endif %}>Belum ditetapkan</option></select></div>
+    <div class="platform-filter-actions"><button class="btn-sm btn-info" type="submit">Terapkan filter</button>{% if q or status or access %}<a class="platform-filter-reset" href="{% url 'dashboard:platform_hotel_list' %}">Reset</a>{% endif %}</div>
+  </form>
+  <section class="card platform-hotel-table-card">
+    <div class="platform-table-heading"><div><h3>Daftar hotel</h3><p>{{ page_obj.start_index }}–{{ page_obj.end_index }} dari {{ page_obj.paginator.count }} hotel</p></div><span>Penilaian masa aktif menggunakan WIB</span></div>
+    <div class="platform-hotel-table-wrap"><table class="data-table platform-hotel-table"><caption class="visually-hidden">Daftar akun hotel</caption><thead><tr><th scope="col">Hotel</th><th scope="col">Status</th><th scope="col">Masa aktif</th><th scope="col">Staf</th><th scope="col"><span class="visually-hidden">Tindakan</span></th></tr></thead><tbody>
+      {% for hotel in hotels %}<tr><td><strong>{{ hotel.name }}</strong><br><small>{{ hotel.email }}</small></td><td><span class="platform-status platform-status-{{ hotel.account_status|lower }}">{{ hotel.get_account_status_display }}</span></td><td>{% if hotel.active_until %}{{ hotel.active_until|date:"d M Y" }} · 23.59 WIB{% else %}<strong class="platform-access-unset">Belum ditetapkan</strong>{% endif %}</td><td>{{ hotel.employee_count }}</td><td class="platform-hotel-actions"><a href="{% url 'dashboard:platform_hotel_detail' hotel.id %}">Detail</a>{% if not hotel.active_until and hotel.account_status == 'ACTIVE' %}<a href="{% url 'dashboard:platform_hotel_normalize_access' hotel.id %}">Tetapkan masa aktif</a>{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="5" class="platform-hotel-empty"><strong>Tidak ada hotel yang sesuai.</strong><span>Ubah atau reset filter untuk melihat daftar lain.</span></td></tr>{% endfor %}
+    </tbody></table></div>
+    {% if page_obj.paginator.num_pages > 1 %}<nav class="platform-pagination" aria-label="Halaman daftar hotel"><span>Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}</span><div>{% if page_obj.has_previous %}<a class="button-secondary" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Sebelumnya</a>{% else %}<span class="button-secondary platform-pagination-disabled" aria-disabled="true">Sebelumnya</span>{% endif %}{% if page_obj.has_next %}<a class="btn-sm btn-info" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Berikutnya</a>{% else %}<span class="btn-sm btn-info platform-pagination-disabled" aria-disabled="true">Berikutnya</span>{% endif %}</div></nav>{% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,5 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 
+from integrations.management.feature import require_distribution_integrations
 from integrations.services.outbound import (
     eligible_outbound_jobs,
     process_outbound_job,
@@ -19,6 +20,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        require_distribution_integrations()
         limit = options['limit']
         if limit < 1:
             raise CommandError('--limit minimal 1.')

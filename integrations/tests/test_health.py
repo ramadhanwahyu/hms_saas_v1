@@ -2,7 +2,7 @@ from datetime import timedelta
 from io import StringIO
 
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from core.models import Hotel
@@ -13,6 +13,7 @@ from integrations.services.health import (
 )
 
 
+@override_settings(DISTRIBUTION_INTEGRATIONS_ENABLED=True)
 class DistributionHealthTests(TestCase):
     def setUp(self):
         self.hotel = Hotel.objects.create(

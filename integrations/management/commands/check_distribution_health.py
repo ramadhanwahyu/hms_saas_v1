@@ -2,6 +2,7 @@ import json
 
 from django.core.management.base import BaseCommand, CommandError
 
+from integrations.management.feature import require_distribution_integrations
 from integrations.services.health import get_distribution_health
 
 
@@ -17,6 +18,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        require_distribution_integrations()
         health = get_distribution_health()
         payload = health.as_dict()
         if options['json']:

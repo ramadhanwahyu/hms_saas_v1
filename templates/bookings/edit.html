@@ -12,7 +12,7 @@
 
     {% if messages %}{% for message in messages %}{% if message.tags == 'error' %}<div class="booking-alert">{{ message }}</div>{% endif %}{% endfor %}{% endif %}
 
-    <form method="post" class="booking-edit-layout">
+    <form method="post" class="booking-edit-layout" novalidate>
         {% csrf_token %}
         <section class="card booking-panel">
             <div class="booking-section-heading"><span class="step-number">01</span><div><h3>Tanggal masa inap</h3><p>Perubahan tanggal akan memeriksa ketersediaan kamar secara otomatis.</p></div></div>
@@ -33,9 +33,14 @@
 
         <aside class="card booking-side-note"><span class="booking-side-label">PENGINGAT</span><h3>Total akan dihitung ulang</h3><p>Harga kamar dan layanan tambahan akan disesuaikan dengan jumlah malam terbaru.</p><dl><div><dt>Status saat ini</dt><dd>{{ booking.get_status_display }}</dd></div><div><dt>Total saat ini</dt><dd>Rp {{ booking_total_rupiah }}</dd></div></dl></aside>
 
+        <section class="card booking-panel">
+            <div class="booking-section-heading"><span class="step-number">02</span><div><h3>Refund bila total berkurang</h3><p>Jika total baru lebih kecil dari pembayaran bersih, sistem harus mencatat selisih refund dalam transaksi yang sama.</p></div></div>
+            <div class="booking-fields booking-fields-two"><div class="form-group"><label for="refund-method">Metode refund</label><select id="refund-method" name="refund_method" class="form-control"><option value="">Pilih bila diperlukan</option><option value="CASH">Tunai</option><option value="TRANSFER">Transfer bank</option><option value="QRIS">QRIS</option></select></div><div class="form-group"><label for="refund-reason">Alasan refund</label><textarea id="refund-reason" name="refund_reason" class="form-control" rows="3" style="resize:none" placeholder="Contoh: masa inap diperpendek atas permintaan tamu"></textarea></div></div>
+        </section>
+
         <section class="card booking-panel booking-notes-panel">
-            <div class="booking-section-heading"><span class="step-number">02</span><div><h3>Catatan reservasi</h3><p>Tambahkan informasi penting untuk tim operasional.</p></div></div>
-            <div class="form-group"><label for="notes">Catatan <span>(opsional)</span></label><textarea id="notes" name="notes" class="form-control booking-notes" rows="5" placeholder="Contoh: Tamu meminta kamar lantai bawah.">{{ booking.notes|default:'' }}</textarea></div>
+            <div class="booking-section-heading"><span class="step-number">03</span><div><h3>Catatan reservasi</h3><p>Tambahkan informasi penting untuk tim operasional.</p></div></div>
+            <div class="form-group"><label for="notes">Catatan <span>(opsional)</span></label><textarea id="notes" name="notes" class="form-control booking-notes" rows="5" style="resize:none" placeholder="Contoh: Tamu meminta kamar lantai bawah.">{{ booking.notes|default:'' }}</textarea></div>
         </section>
 
         <div class="booking-submit-bar booking-edit-submit"><a href="{% url 'bookings:detail_booking' booking.id %}" class="button-secondary">Batal</a><button type="submit" class="btn-primary booking-submit">Simpan perubahan</button></div>

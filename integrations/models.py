@@ -87,7 +87,7 @@ class DistributionConnection(ValidatedModel):
         self.provider_code = (self.provider_code or '').strip().lower()
         self.external_property_id = (self.external_property_id or '').strip()
         self.display_name = (self.display_name or '').strip()
-        if self.is_active and self.hotel_id and not self.hotel.is_active:
+        if self.is_active and self.hotel_id and not self.hotel.is_operational_on():
             raise ValidationError({'is_active': 'Hotel nonaktif tidak dapat mengaktifkan koneksi.'})
         if self.pk:
             previous = type(self).objects.filter(pk=self.pk).values(

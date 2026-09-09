@@ -5,7 +5,19 @@ import uuid
 from django.db import transaction
 from django.utils import timezone
 
-from bookings.models import Booking, BookingAddon, BookingItem, Guest
+from bookings.models import (
+    Booking,
+    BookingAddon,
+    BookingCheckoutException,
+    BookingItem,
+    BookingStatusHistory,
+    Guest,
+)
+from bookings.services.payments import (
+    BookingPaymentError,
+    create_refund_for_locked_booking,
+    get_booking_payment_summary,
+)
 from rooms.models import Room, RoomCategory
 from rooms.services.availability import (
     AvailabilityError,
@@ -76,7 +88,11 @@ def _lock_inventory(hotel, lines):
 
     room_ids = sorted({line.room.id for line in lines if line.room is not None})
     locked_rooms = list(
-        Room.objects.select_for_update().filter(hotel=hotel, id__in=room_ids).select_related('category')
+        Room.objects.select_for_update().filter(
+            hotel=hotel,
+            id__in=room_ids,
+            lifecycle_status=Room.LifecycleStatus.ACTIVE,
+        ).select_related('category')
     )
     if len(locked_rooms) != len(room_ids):
         raise BookingLifecycleError('Salah satu kamar tidak terdaftar pada hotel ini.')
@@ -266,6 +282,11 @@ def replace_booking_details(
             raise BookingLifecycleError(
                 'Detail booking hanya dapat diganti sebelum tamu check-in.'
             )
+        if booking.payments.exists():
+            raise BookingLifecycleError(
+                'Detail kamar tidak dapat diganti setelah pembayaran tercatat. '
+                'Gunakan perubahan tanggal dengan refund yang teraudit.'
+            )
 
         locked_rooms = _lock_inventory(hotel, lines)
         locked_rooms_by_id = {room.id: room for room in locked_rooms}
@@ -320,7 +341,17 @@ def replace_booking_details(
         return booking, created_items
 
 
-def reschedule_booking(*, hotel, booking_id, check_in_date, check_out_date, notes=None):
+def reschedule_booking(
+    *,
+    hotel,
+    booking_id,
+    check_in_date,
+    check_out_date,
+    notes=None,
+    actor=None,
+    refund_method=None,
+    refund_reason='',
+):
     """Change stay dates atomically and revalidate both pooled and physical inventory."""
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(id=booking_id, hotel=hotel)
@@ -356,16 +387,34 @@ def reschedule_booking(*, hotel, booking_id, check_in_date, check_out_date, note
         )
 
         duration_days = (check_out_date - check_in_date).days
+        new_total = _calculate_total(lines, duration_days)
+        payment_summary = get_booking_payment_summary(booking)
+        excess_payment = payment_summary.net_paid - new_total
+        generated_refund = None
+        if excess_payment > 0:
+            try:
+                generated_refund = create_refund_for_locked_booking(
+                    booking=booking,
+                    amount=excess_payment,
+                    payment_method=refund_method,
+                    actor=actor,
+                    reason=refund_reason,
+                )
+            except BookingPaymentError as exc:
+                raise BookingLifecycleError(
+                    f'Perubahan menghasilkan kelebihan bayar Rp {excess_payment:,.0f}. {exc}'
+                ) from exc
         booking.check_in_date = check_in_date
         booking.check_out_date = check_out_date
-        booking.total_amount = _calculate_total(lines, duration_days)
+        booking.total_amount = new_total
         if notes is not None:
             booking.notes = notes
         booking.save(update_fields=['check_in_date', 'check_out_date', 'total_amount', 'notes'])
+        booking.generated_refund = generated_refund
         return booking
 
 
-def apply_booking_status_transition(booking, target_status):
+def apply_booking_status_transition(booking, target_status, *, actor=None, reason=''):
     """Validate and persist a status transition for an already locked booking."""
     if booking.status == target_status:
         return booking
@@ -374,20 +423,81 @@ def apply_booking_status_transition(booking, target_status):
         raise BookingLifecycleError(
             f"Perubahan status {booking.status} ke {target_status} tidak diizinkan."
         )
+    if actor is not None:
+        employee = getattr(actor, 'employee', None)
+        if employee is None or employee.hotel_id != booking.hotel_id:
+            raise BookingLifecycleError('Aktor perubahan status tidak terdaftar pada hotel ini.')
+    previous_status = booking.status
     booking.status = target_status
     booking.save(update_fields=['status'])
+    BookingStatusHistory.objects.create(
+        booking=booking,
+        hotel=booking.hotel,
+        from_status=previous_status,
+        to_status=target_status,
+        actor=actor,
+        reason=(reason or '').strip(),
+    )
     return booking
 
 
-def transition_booking(*, hotel, booking_id, target_status):
+def _approve_checkout_exception(*, booking, actor, reason):
+    summary = get_booking_payment_summary(booking)
+    if summary.balance_due == 0:
+        return None
+    if summary.balance_due < 0:
+        raise BookingLifecycleError(
+            'Booking memiliki kelebihan pembayaran. Catat refund sebelum check-out.'
+        )
+
+    reason = (reason or '').strip()
+    employee = getattr(actor, 'employee', None)
+    if (
+        employee is None
+        or employee.hotel_id != booking.hotel_id
+        or not employee.is_manager()
+        or not reason
+    ):
+        raise BookingLifecycleError(
+            'Tagihan belum lunas. Pengecualian check-out harus dikonfirmasi manager dengan alasan.'
+        )
+    return BookingCheckoutException.objects.create(
+        booking=booking,
+        hotel=booking.hotel,
+        approved_by=actor,
+        outstanding_amount=summary.balance_due,
+        reason=reason,
+    )
+
+
+def transition_booking(
+    *, hotel, booking_id, target_status, actor=None, reason='', checkout_exception_reason=''
+):
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(id=booking_id, hotel=hotel)
-        return apply_booking_status_transition(booking, target_status)
+        if booking.status == 'CHECKED_IN' and target_status == 'CHECKED_OUT':
+            _approve_checkout_exception(
+                booking=booking,
+                actor=actor,
+                reason=checkout_exception_reason,
+            )
+        history_reason = checkout_exception_reason if target_status == 'CHECKED_OUT' else reason
+        return apply_booking_status_transition(
+            booking,
+            target_status,
+            actor=actor,
+            reason=history_reason,
+        )
 
 
-def cancel_booking(*, hotel, booking_id):
+def cancel_booking(*, hotel, booking_id, actor, reason):
+    reason = (reason or '').strip()
+    if not reason:
+        raise BookingLifecycleError('Alasan pembatalan wajib diisi.')
     return transition_booking(
         hotel=hotel,
         booking_id=booking_id,
         target_status='CANCELED',
+        actor=actor,
+        reason=reason,
     )

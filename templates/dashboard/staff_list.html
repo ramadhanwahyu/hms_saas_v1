@@ -15,6 +15,46 @@
         {% for message in messages %}<div class="staff-alert {% if message.tags == 'error' %}staff-alert-error{% else %}staff-alert-success{% endif %}">{{ message }}</div>{% endfor %}
     {% endif %}
 
+    <section class="card subscription-account" aria-labelledby="subscription-title">
+        <div>
+            <p class="staff-eyebrow">Langganan aplikasi</p>
+            <h3 id="subscription-title">Akun {{ account_hotel.name }}</h3>
+            <p>Status akun: <strong>{{ account_hotel.get_account_status_display }}</strong></p>
+        </div>
+        <div class="subscription-deadline">
+            <span>Masa aktif sampai</span>
+            <strong>{% if access_deadline %}{{ access_deadline }}{% else %}Belum ditetapkan{% endif %}</strong>
+            <small>{% if access_deadline %}Untuk perpanjangan, hubungi administrator platform.{% else %}Hubungi administrator platform untuk memastikan masa aktif akun.{% endif %}</small>
+        </div>
+    </section>
+
+    <section class="card staff-list-card subscription-history" aria-labelledby="subscription-history-title">
+        <div class="staff-list-card-header"><div><h3 id="subscription-history-title">Riwayat pembayaran langganan</h3><p>Pembayaran yang tercatat untuk akun hotel ini. Pembayaran dibatalkan tetap ditampilkan dan tidak menambah masa aktif.</p></div></div>
+        <div class="staff-table-wrap" role="region" aria-label="Riwayat pembayaran langganan" tabindex="0">
+            <table class="data-table staff-table subscription-table">
+                <thead><tr><th scope="col">Dibayar pada</th><th scope="col">Paket / masa akses</th><th scope="col">Nominal</th><th scope="col">Metode / referensi</th><th scope="col">Status</th></tr></thead>
+                <tbody>
+                    {% for payment in payment_page %}
+                    <tr>
+                        <td>{{ payment.paid_at|date:"d M Y" }}<small>{{ payment.paid_at|date:"H:i" }} WIB</small></td>
+                        <td><strong>{{ payment.get_plan_display }}</strong><small>{{ payment.duration_days }} hari</small>{% if payment.status == 'RECORDED' and payment.access_start_on and payment.access_end_on %}<small>{{ payment.access_start_on|date:"d M Y" }} – {{ payment.access_end_on|date:"d M Y" }}</small>{% endif %}</td>
+                        <td class="subscription-amount">Rp {{ payment.amount|floatformat:"2g" }}</td>
+                        <td>{{ payment.get_payment_method_display }}<small>{{ payment.reference_number|default:'Tanpa referensi' }}</small></td>
+                        <td>{% if payment.status == 'RECORDED' %}<span class="staff-account-status staff-account-active">Tercatat</span>{% else %}<span class="staff-account-status staff-account-inactive">Dibatalkan</span><small>{{ payment.voided_at|date:"d M Y H:i" }} WIB</small><small>{{ payment.void_reason }}</small>{% endif %}</td>
+                    </tr>
+                    {% empty %}<tr><td colspan="5" class="staff-table-empty"><strong>Belum ada pembayaran langganan tercatat.</strong><span>Jika sudah membayar, hubungi administrator platform untuk memeriksa pencatatannya.</span></td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if payment_page.paginator.num_pages > 1 %}
+        <nav class="pagination booking-pagination" aria-label="Halaman riwayat pembayaran langganan">
+            {% if payment_page.has_previous %}<a href="?payments_page={{ payment_page.previous_page_number }}#subscription-history-title">Sebelumnya</a>{% endif %}
+            <span>Halaman {{ payment_page.number }} dari {{ payment_page.paginator.num_pages }}</span>
+            {% if payment_page.has_next %}<a href="?payments_page={{ payment_page.next_page_number }}#subscription-history-title">Berikutnya</a>{% endif %}
+        </nav>
+        {% endif %}
+    </section>
+
     <section class="card staff-list-card">
         <div class="staff-list-card-header"><div><h3>Daftar pengguna</h3><p>{{ staffs|length }} akun terhubung ke hotel ini.</p></div></div>
         <div class="staff-table-wrap">
@@ -29,7 +69,7 @@
                             <td><span class="staff-account-status {% if emp.user.is_active %}staff-account-active{% else %}staff-account-inactive{% endif %}"><i></i>{% if emp.user.is_active %}Aktif{% else %}Nonaktif{% endif %}</span></td>
                             <td class="staff-action-cell">
                                 {% if emp.user != request.user %}
-                                    <form method="post" action="{% url 'dashboard:staff_toggle_status' emp.id %}">{% csrf_token %}<button type="submit" class="staff-toggle-button {% if emp.user.is_active %}staff-deactivate-button{% else %}staff-activate-button{% endif %}">{% if emp.user.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}</button></form>
+                                    <form method="post" action="{% url 'dashboard:staff_toggle_status' emp.id %}" novalidate>{% csrf_token %}<button type="submit" class="staff-toggle-button {% if emp.user.is_active %}staff-deactivate-button{% else %}staff-activate-button{% endif %}">{% if emp.user.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}</button></form>
                                 {% else %}<span class="staff-current-user">Akun utama</span>{% endif %}
                             </td>
                         </tr>
