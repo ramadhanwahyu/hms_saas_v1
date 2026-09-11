@@ -8,6 +8,33 @@ CI menjalankan test pada PostgreSQL 16, termasuk empat race test booking/pembaya
 restore drill, build image, dan pembuatan PDF. Hasil lokal SQLite tidak menggantikan
 hasil CI maupun pemeriksaan staging.
 
+## Staging lokal fase 6A
+
+Sebelum menyiapkan VPS, jalankan paket verifikasi lokal dari PowerShell:
+
+```powershell
+.\deploy\phase6a.ps1 -Action Verify
+```
+
+Override `compose.phase6a.yaml` menambahkan PostgreSQL 16 yang hanya dapat diakses
+oleh jaringan internal Compose dan memublikasikan Gunicorn hanya ke
+`127.0.0.1:18000`. Skrip memakai role runtime tanpa hak membuat database dan role test
+terpisah yang mempunyai `CREATEDB`. Database test sementara dibersihkan pada setiap
+run agar proses aman dijalankan ulang.
+
+Artefak berada di `.phase6a/`: state berisi secret lokal acak serta backup dan checksum
+hasil restore drill. Direktori ini diabaikan Git dan tetap mengandung data sensitif
+verifikasi. Jangan menyalin state tersebut sebagai secret produksi. Hentikan service
+tanpa menghapus volume atau bukti dengan:
+
+```powershell
+.\deploy\phase6a.ps1 -Action Down
+```
+
+Fase 6A memakai host SMTP palsu dan tidak mengaktifkan proxy TLS. Pemeriksaan SMTP
+provider, sertifikat/domain, backup di luar host, penerima alert, dan smoke test dari
+jaringan publik dilakukan di fase 6B pada staging/VPS.
+
 ## Persiapan operator
 
 1. Sediakan PostgreSQL dengan user aplikasi terbatas ke database HMS (bukan superuser),

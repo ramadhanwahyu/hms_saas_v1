@@ -61,7 +61,7 @@ def _validate_actor_hotel(actor, hotel):
 
 
 def create_refund_for_locked_booking(*, booking, amount, payment_method, actor, reason):
-    """Create an exact refund while the caller holds the booking row lock."""
+    """Refund the exact outstanding overpayment while the booking row is locked."""
     amount = normalize_payment_amount(amount)
     reason = (reason or '').strip()
     _validate_actor_hotel(actor, booking.hotel)
@@ -70,6 +70,15 @@ def create_refund_for_locked_booking(*, booking, amount, payment_method, actor, 
     if not reason:
         raise BookingPaymentError('Alasan refund wajib diisi.')
     summary = get_booking_payment_summary(booking)
+    if summary.balance_due >= 0:
+        raise BookingPaymentError(
+            'Booking ini tidak memiliki kelebihan pembayaran untuk dikembalikan.'
+        )
+    refundable_excess = abs(summary.balance_due)
+    if amount != refundable_excess:
+        raise BookingPaymentError(
+            'Nominal refund harus sama dengan seluruh kelebihan pembayaran.'
+        )
     if amount > summary.net_paid:
         raise BookingPaymentError(
             'Nominal refund tidak boleh melebihi pembayaran bersih yang diterima.'

@@ -75,3 +75,4 @@ build/
 backups/
 *.dump
 *.dump.sha256
+.phase6a/

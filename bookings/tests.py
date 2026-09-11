@@ -32,6 +32,8 @@ class AddBookingValidationTests(TestCase):
             hotel=self.hotel, name='Standard', base_price=Decimal('250000'), capacity=2
         )
         self.room = Room.objects.create(hotel=self.hotel, category=self.category, room_number='101')
+        self.valid_check_in = operational_date() + timedelta(days=30)
+        self.valid_check_out = self.valid_check_in + timedelta(days=2)
         self.client.force_login(self.user)
         self.url = reverse('bookings:add_booking')
 
@@ -39,8 +41,8 @@ class AddBookingValidationTests(TestCase):
         data = {
             'first_name': 'Tamu',
             'phone': '08123456789',
-            'check_in_date': '2026-09-10',
-            'check_out_date': '2026-09-12',
+            'check_in_date': self.valid_check_in.isoformat(),
+            'check_out_date': self.valid_check_out.isoformat(),
             'room_id[]': [str(self.room.id)],
             'price_per_night[]': ['250000'],
             'guest_name[]': [''],
@@ -55,7 +57,7 @@ class AddBookingValidationTests(TestCase):
         self.assertEqual(Booking.objects.count(), bookings_before)
 
     def test_rejects_invalid_date_range_without_creating_booking(self):
-        self.assert_booking_rejected(check_out_date='2026-09-10')
+        self.assert_booking_rejected(check_out_date=self.valid_check_in.isoformat())
 
     def test_room_default_price_uses_machine_decimal_under_indonesian_locale(self):
         from django.utils.translation import override
@@ -106,7 +108,8 @@ class AddBookingValidationTests(TestCase):
         guest = Guest.objects.create(hotel=self.hotel, first_name='Existing', phone='0800')
         booking = Booking.objects.create(
             hotel=self.hotel, guest=guest, booking_reference='EXISTING',
-            check_in_date='2026-09-11', check_out_date='2026-09-13',
+            check_in_date=self.valid_check_in + timedelta(days=1),
+            check_out_date=self.valid_check_out + timedelta(days=1),
         )
         BookingItem.objects.create(
             booking=booking, room_category=self.category, room=self.room,
@@ -118,9 +121,12 @@ class AddBookingValidationTests(TestCase):
         self.assert_booking_rejected(**{'price_per_night[]': ['not-a-price']})
 
     def test_uses_check_in_date_from_calendar_link(self):
-        response = self.client.get(self.url, {'check_in_date': '2026-10-15', 'room_id': self.room.id})
+        requested_date = self.valid_check_in + timedelta(days=5)
+        response = self.client.get(self.url, {
+            'check_in_date': requested_date.isoformat(), 'room_id': self.room.id,
+        })
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context['today'], '2026-10-15')
+        self.assertEqual(response.context['today'], requested_date.isoformat())
         self.assertEqual(response.context['selected_room'].id, self.room.id)
 
     def test_edit_page_displays_total_in_rupiah_format(self):
@@ -376,13 +382,15 @@ class AddBookingValidationTests(TestCase):
         self.assertRedirects(response, reverse('bookings:detail_booking', args=[booking.id]))
         self.assertEqual(Payment.objects.count(), 0)
 
-    def test_rejects_refund_above_net_payment(self):
+    def test_rejects_refund_when_booking_has_no_overpayment(self):
         booking = self.create_charge_booking()
         Payment.objects.create(booking=booking, amount=Decimal('30000'), payment_type='DP', payment_method='CASH')
         response = self.client.post(self.payment_url(booking), {
-            'amount': '30001', 'payment_type': 'REFUND', 'payment_method': 'CASH',
-        })
+            'amount': '10000', 'payment_type': 'REFUND', 'payment_method': 'CASH',
+            'reason': 'Permintaan pengembalian tanpa kelebihan pembayaran',
+        }, follow=True)
         self.assertRedirects(response, reverse('bookings:detail_booking', args=[booking.id]))
+        self.assertContains(response, 'tidak memiliki kelebihan pembayaran')
         self.assertEqual(Payment.objects.count(), 1)
 
     def test_records_valid_payment_and_refund(self):
@@ -393,20 +401,36 @@ class AddBookingValidationTests(TestCase):
         self.assertRedirects(response, reverse('bookings:detail_booking', args=[booking.id]))
         booking.refresh_from_db()
         self.assertEqual(booking.status, 'CONFIRMED')
+        booking.total_amount = Decimal('30000')
+        booking.save(update_fields=['total_amount'])
 
         response = self.client.post(self.payment_url(booking), {
             'amount': '20000', 'payment_type': 'REFUND', 'payment_method': 'TRANSFER',
-            'reason': 'Pengembalian sebagian kepada tamu',
+            'reason': 'Masa inap dipersingkat',
         })
         self.assertRedirects(response, reverse('bookings:detail_booking', args=[booking.id]))
         self.assertEqual(Payment.objects.count(), 2)
         refund = Payment.objects.filter(payment_type='REFUND').get()
         self.assertEqual(refund.amount, Decimal('20000.00'))
         self.assertEqual(refund.recorded_by, self.user)
-        self.assertEqual(refund.reason, 'Pengembalian sebagian kepada tamu')
+        self.assertEqual(refund.reason, 'Masa inap dipersingkat')
+
+    def test_refund_must_equal_entire_overpayment(self):
+        booking = self.create_charge_booking(total=Decimal('30000'))
+        Payment.objects.create(
+            booking=booking, amount=Decimal('50000'), payment_type='FULL', payment_method='CASH'
+        )
+
+        response = self.client.post(self.payment_url(booking), {
+            'amount': '10000', 'payment_type': 'REFUND', 'payment_method': 'CASH',
+            'reason': 'Mencoba mengembalikan sebagian selisih',
+        }, follow=True)
+
+        self.assertContains(response, 'harus sama dengan seluruh kelebihan pembayaran')
+        self.assertFalse(Payment.objects.filter(payment_type='REFUND').exists())
 
     def test_refund_requires_reason(self):
-        booking = self.create_charge_booking()
+        booking = self.create_charge_booking(total=Decimal('20000'))
         Payment.objects.create(
             booking=booking, amount=Decimal('30000'), payment_type='DP', payment_method='CASH'
         )
@@ -416,6 +440,51 @@ class AddBookingValidationTests(TestCase):
         })
 
         self.assertEqual(Payment.objects.filter(payment_type='REFUND').count(), 0)
+
+    def test_paid_checked_out_booking_does_not_show_refund_form(self):
+        booking = self.create_charge_booking()
+        booking.status = 'CHECKED_OUT'
+        booking.save(update_fields=['status'])
+        Payment.objects.create(
+            booking=booking, amount=Decimal('100000'), payment_type='FULL', payment_method='CASH'
+        )
+
+        response = self.client.get(reverse('bookings:detail_booking', args=[booking.id]))
+
+        self.assertContains(response, '<h3>Lunas</h3>', html=True)
+        self.assertNotContains(response, 'Pengembalian kelebihan pembayaran')
+        self.assertNotContains(response, 'id="refund-amount"')
+
+    def test_overpaid_booking_shows_exact_read_only_refund_amount(self):
+        booking = self.create_charge_booking(total=Decimal('80000'))
+        booking.status = 'CHECKED_OUT'
+        booking.save(update_fields=['status'])
+        Payment.objects.create(
+            booking=booking, amount=Decimal('100000'), payment_type='FULL', payment_method='TRANSFER'
+        )
+
+        response = self.client.get(reverse('bookings:detail_booking', args=[booking.id]))
+
+        self.assertContains(response, 'Pengembalian kelebihan pembayaran')
+        self.assertContains(response, 'value="20.000"')
+        self.assertContains(response, 'aria-describedby="refund-amount-help" readonly')
+
+    def test_refund_form_disappears_after_exact_overpayment_is_returned(self):
+        booking = self.create_charge_booking(total=Decimal('80000'))
+        booking.status = 'CHECKED_OUT'
+        booking.save(update_fields=['status'])
+        Payment.objects.create(
+            booking=booking, amount=Decimal('100000'), payment_type='FULL', payment_method='TRANSFER'
+        )
+
+        response = self.client.post(self.payment_url(booking), {
+            'amount': '20000', 'payment_type': 'REFUND', 'payment_method': 'TRANSFER',
+            'reason': 'Masa inap dipersingkat',
+        }, follow=True)
+
+        self.assertContains(response, 'Pengembalian kelebihan pembayaran berhasil dicatat.')
+        self.assertNotContains(response, 'id="refund-amount"')
+        self.assertContains(response, '<h3>Lunas</h3>', html=True)
 
     def test_incoming_payment_is_rejected_after_cancellation(self):
         booking = self.create_charge_booking()
@@ -890,6 +959,7 @@ class BookingLifecycleServiceTests(TestCase):
 
         booking.refresh_from_db()
         self.assertEqual(booking.check_out_date, date(2026, 10, 12))
+        self.assertEqual(booking.total_amount, Decimal('800000'))
         self.assertFalse(booking.payments.filter(payment_type='REFUND').exists())
 
         reschedule_booking(

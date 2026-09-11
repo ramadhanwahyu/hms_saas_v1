@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: phase6a_admin
+      POSTGRES_PASSWORD: ${PHASE6A_ADMIN_PASSWORD:?Set PHASE6A_ADMIN_PASSWORD}
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U phase6a_admin -d postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - phase6a_postgres_data:/var/lib/postgresql/data
+      - ./.phase6a/backups:/phase6a-backups
+    restart: 'no'
+
+  web:
+    env_file: !reset []
+    environment:
+      DJANGO_DEBUG: 'false'
+      DJANGO_SECRET_KEY: ${PHASE6A_DJANGO_SECRET_KEY:?Set PHASE6A_DJANGO_SECRET_KEY}
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+      DJANGO_CSRF_TRUSTED_ORIGINS: https://localhost
+      DJANGO_SECURE_HSTS_SECONDS: '31536000'
+      DJANGO_EMAIL_HOST: phase6a.invalid
+      DJANGO_EMAIL_PORT: '587'
+      DJANGO_EMAIL_USE_TLS: 'true'
+      DJANGO_EMAIL_USE_SSL: 'false'
+      DJANGO_DB_ENGINE: postgresql
+      DJANGO_DB_NAME: hms_phase6a
+      DJANGO_DB_USER: hms_phase6a
+      DJANGO_DB_PASSWORD: ${PHASE6A_DB_PASSWORD:?Set PHASE6A_DB_PASSWORD}
+      DJANGO_DB_HOST: postgres
+      DJANGO_DB_PORT: '5432'
+      DJANGO_DB_CONN_MAX_AGE: '0'
+      DJANGO_DB_SSLMODE: disable
+      DISTRIBUTION_INTEGRATIONS_ENABLED: 'false'
+      WEB_CONCURRENCY: '2'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - 127.0.0.1:${PHASE6A_WEB_PORT:-18000}:8000
+    restart: 'no'
+
+  proxy:
+    profiles: [production-proxy]
+
+volumes:
+  phase6a_postgres_data:

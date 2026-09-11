@@ -5,7 +5,7 @@
 <div class="card" style="max-width: 500px; margin: 0 auto; text-align: center;">
     <h3 style="color: #ef4444; margin-bottom: 15px;">Batalkan reservasi?</h3>
     <p>Apakah Anda yakin ingin membatalkan booking <b>{{ booking.booking_reference }}</b> atas nama <b>{{ booking.guest.first_name }}</b>?</p>
-    <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 20px;">Data kamar dan pembayaran tetap disimpan sebagai histori. Pembayaran yang perlu dikembalikan harus dicatat sebagai refund.</p>
+    <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 20px;">Data kamar dan pembayaran tetap disimpan sebagai histori. Pembatalan tidak membuat pengembalian dana otomatis.</p>
     
     <form method="POST" action="{% url 'bookings:cancel_booking' booking.id %}" novalidate>
         {% csrf_token %}

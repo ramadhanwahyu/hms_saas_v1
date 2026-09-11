@@ -64,7 +64,29 @@ Paket fase 5 tidak berarti deployment sudah terverifikasi. Docker, PostgreSQL ny
 SMTP, penyimpanan backup, penerima alert, dan domain/TLS harus tersedia untuk menjalankan
 gerbang staging. Simpan bukti CI dan drill sebelum memberi status siap produksi.
 
-### Bukti lokal fase 5 — 9 September 2026
+## Bukti fase 6A lokal — 11 September 2026
+
+- Docker Compose berhasil membangun image aplikasi dari `python:3.13-slim-bookworm`
+  dan menjalankan PostgreSQL 16 serta Gunicorn sebagai container sehat.
+- Seluruh 214 test lulus pada PostgreSQL; empat test concurrency booking dan pembayaran
+  yang dilewati SQLite ikut dijalankan dan lulus.
+- Migration aplikasi, `migrate --check`, `makemigrations --check --dry-run`,
+  `check --deploy --fail-level WARNING`, dan `pip check` lulus.
+- `collectstatic` menghasilkan 133 file. Runtime WeasyPrint berhasil menghasilkan PDF.
+- Backup format custom berukuran 135.716 byte dibuat dengan checksum SHA-256
+  `ecfa753ad98c523f1d436bc8ab546899932cdd8d76830def91c8b32cae927325`, dipulihkan
+  ke database terpisah, lalu migration dan data sentinel berhasil diverifikasi.
+- Smoke test internal lulus untuk liveness, readiness, halaman login, HSTS, serta
+  memastikan route integrasi OTA dan Django admin tidak tersedia.
+- Gunicorn hanya dipublikasikan ke `127.0.0.1:18000`; PostgreSQL tidak membuka port host.
+  Integrasi OTA tetap dinonaktifkan.
+
+Fase 6A membuktikan paket aplikasi berjalan pada stack produksi secara lokal. Status
+siap deploy ke publik masih menunggu fase 6B: PostgreSQL target/VPS, domain dan TLS,
+SMTP nyata, backup terenkripsi di luar host, monitoring/alert, uji dua tenant dengan
+data sintetis, dan smoke test HTTPS dari jaringan eksternal.
+
+## Bukti lokal fase 5 — 9 September 2026
 
 - `manage.py test`: 202 ditemukan, 198 lulus, 4 PostgreSQL concurrency dilewati pada SQLite.
 - `manage.py check`, `check --deploy --fail-level WARNING`, `makemigrations --check --dry-run`,

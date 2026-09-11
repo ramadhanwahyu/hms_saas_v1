@@ -395,6 +395,7 @@ def detail_booking(request, pk):
     total_paid = payment_summary.net_paid
     balance_due = payment_summary.balance_due
     abs_balance = abs(balance_due)
+    refundable_excess = abs_balance if balance_due < 0 else Decimal('0')
 
     # HITUNG DURASI (MALAM)
     duration = (booking.check_out_date - booking.check_in_date).days
@@ -440,12 +441,8 @@ def detail_booking(request, pk):
         'total_paid_rupiah': format_rupiah(total_paid),
         'balance_due_rupiah': format_rupiah(abs_balance),
         'can_record_incoming_payment': booking.status in {'PENDING', 'CONFIRMED', 'CHECKED_IN'},
-        'can_refund': total_paid > 0 and (
-            balance_due < 0 or booking.status in {'CANCELED', 'CHECKED_OUT'}
-        ),
-        'refund_suggested_rupiah': format_rupiah(
-            abs(balance_due) if balance_due < 0 else total_paid
-        ),
+        'can_refund': refundable_excess > 0,
+        'refundable_excess_rupiah': format_rupiah(refundable_excess),
         'is_manager': request.user.employee.is_manager(),
         'checkout_exception': getattr(booking, 'checkout_exception', None),
     }
@@ -474,8 +471,10 @@ def add_payment(request, pk):
     except (BookingPaymentError, Booking.DoesNotExist) as exc:
         messages.error(request, f'GAGAL: {exc}')
     else:
-        action_label = 'Refund' if payment_type == 'REFUND' else 'Pembayaran'
-        messages.success(request, f'{action_label} berhasil dicatat.')
+        if payment_type == 'REFUND':
+            messages.success(request, 'Pengembalian kelebihan pembayaran berhasil dicatat.')
+        else:
+            messages.success(request, 'Pembayaran berhasil dicatat.')
 
     return redirect('bookings:detail_booking', pk=pk)
 

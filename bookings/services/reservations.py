@@ -391,6 +391,12 @@ def reschedule_booking(
         payment_summary = get_booking_payment_summary(booking)
         excess_payment = payment_summary.net_paid - new_total
         generated_refund = None
+        booking.check_in_date = check_in_date
+        booking.check_out_date = check_out_date
+        booking.total_amount = new_total
+        if notes is not None:
+            booking.notes = notes
+        booking.save(update_fields=['check_in_date', 'check_out_date', 'total_amount', 'notes'])
         if excess_payment > 0:
             try:
                 generated_refund = create_refund_for_locked_booking(
@@ -404,12 +410,6 @@ def reschedule_booking(
                 raise BookingLifecycleError(
                     f'Perubahan menghasilkan kelebihan bayar Rp {excess_payment:,.0f}. {exc}'
                 ) from exc
-        booking.check_in_date = check_in_date
-        booking.check_out_date = check_out_date
-        booking.total_amount = new_total
-        if notes is not None:
-            booking.notes = notes
-        booking.save(update_fields=['check_in_date', 'check_out_date', 'total_amount', 'notes'])
         booking.generated_refund = generated_refund
         return booking
 

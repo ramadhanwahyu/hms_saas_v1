@@ -156,6 +156,8 @@
 .booking-payment-form label { font-size: .75rem; }
 .booking-payment-submit { width: 100%; min-height: 40px; }
 .booking-refund-card { border-color: #edc8c8; }
+.booking-refund-card input[readonly] { color: var(--red); background: #fff8f7; font-weight: 750; }
+.booking-refund-help { color: var(--muted); font-size: .7rem; line-height: 1.45; }
 .booking-settled-card { border-color: #bfe4d1; background: #f1fbf5; }
 .booking-settled-card h3 { color: var(--green); }
 

@@ -23,7 +23,8 @@ Notifikasi dimiliki Django messages. Otorisasi dimiliki decorator dan middleware
 | Akses hotel expired/suspended | Membuka endpoint operasional | — | Halaman 403 menjelaskan status dan arah pemulihan. |
 | Keluar saat password sementara | Tombol keluar | Ke login | Tidak ada data password disimpan di UI. |
 | Catat pembayaran | Form pada detail booking aktif | Transaksi tersimpan dan booking Pending menjadi Confirmed | Nilai melebihi saldo, pelunasan parsial, atau status tutup ditolak. |
-| Refund | Form pengembalian dana | Dana keluar tersimpan bersama aktor dan alasan | Alasan kosong atau nilai melebihi pembayaran bersih ditolak tanpa mutasi. |
+| Pengembalian kelebihan pembayaran | Form pada detail booking hanya saat pembayaran bersih melebihi total akhir | Seluruh kelebihan tersimpan sebagai refund bersama aktor dan alasan; form kemudian hilang | Booking tanpa kelebihan, alasan kosong, atau nominal yang tidak sama persis dengan kelebihan ditolak tanpa mutasi. |
+| Unduh invoice PDF | Tombol Unduh PDF pada detail booking | Dokumen A4 berbahasa Inggris memuat identitas hotel dan tamu, masa inap, rincian snapshot transaksi, serta ringkasan pembayaran dengan Paid sebagai nominal utama | Akses lintas-tenant ditolak; kegagalan runtime PDF kembali ke detail booking dengan pesan pemulihan. |
 | Ubah masa inap | Form edit booking | Total dihitung dari snapshot harga; kelebihan bayar dikembalikan dalam transaksi yang sama | Perubahan dibatalkan utuh jika data refund tidak lengkap. |
 | Checkout lunas | Tombol pada detail booking | Status menjadi Checked-Out | Saldo tidak nol mengarahkan pengguna menyelesaikan pembayaran atau refund. |
 | Checkout belum lunas | Form persetujuan manager | Status berubah dan snapshot kekurangan tersimpan | Frontdesk atau alasan kosong ditolak; status tetap Checked-In. |

@@ -63,8 +63,8 @@ class PostgreSQLConcurrencyTests(TransactionTestCase):
         self.race(lambda: self.reserve(assigned=False))
         self.assertEqual(Booking.objects.filter(hotel=self.hotel).count(), 1)
 
-    def payment(self, booking_id, payment_type):
-        record_booking_payment(hotel=self.hotel, booking_id=booking_id, amount=Decimal('100'),
+    def payment(self, booking_id, payment_type, amount=Decimal('100')):
+        record_booking_payment(hotel=self.hotel, booking_id=booking_id, amount=amount,
                                payment_method='CASH', payment_type=payment_type,
                                actor=self.user, reason='Concurrent regression test')
 
@@ -74,9 +74,10 @@ class PostgreSQLConcurrencyTests(TransactionTestCase):
         self.race(lambda: self.payment(booking_id, 'FULL'))
         self.assertEqual(Payment.objects.filter(booking_id=booking_id).count(), 1)
 
-    def test_parallel_refunds_cannot_exceed_net_payment(self):
+    def test_parallel_refunds_cannot_return_the_same_overpayment_twice(self):
         self.reserve()
         booking_id = Booking.objects.get(hotel=self.hotel).id
         self.payment(booking_id, 'FULL')
-        self.race(lambda: self.payment(booking_id, 'REFUND'))
+        Booking.objects.filter(id=booking_id).update(total_amount=Decimal('50'))
+        self.race(lambda: self.payment(booking_id, 'REFUND', Decimal('50')))
         self.assertEqual(Payment.objects.filter(booking_id=booking_id, payment_type='REFUND').count(), 1)

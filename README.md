@@ -57,3 +57,29 @@ mengirim email. `python deploy/smoke.py https://domain-anda` menjalankan smoke t
 Workflow `.github/workflows/release.yml` menjalankan test PostgreSQL dan restore drill,
 serta build container dan pemeriksaan PDF. Empat test concurrency sengaja dilewati
 pada SQLite; jangan menganggap test SQLite sebagai bukti concurrency produksi.
+
+## Verifikasi lokal fase 6A
+
+Fase 6A menyediakan staging lokal berbasis Docker dengan PostgreSQL 16. Langkah ini
+tidak memerlukan VPS, domain, atau sertifikat publik. Jalankan dari PowerShell ketika
+Docker Desktop berstatus **Engine running**:
+
+```powershell
+.\deploy\phase6a.ps1 -Action Verify
+```
+
+Skrip membuat secret lokal acak di `.phase6a/state.json`, membangun image aplikasi,
+menjalankan seluruh test pada PostgreSQL, memeriksa migration dan konfigurasi produksi,
+menguji PDF, melakukan backup/restore drill, lalu mengikat Gunicorn ke port lokal
+`127.0.0.1:18000`. Integrasi OTA tetap dinonaktifkan. Secret, database, dan
+artefak backup fase ini tidak dilacak Git.
+
+Untuk menghentikan container tanpa menghapus volume PostgreSQL dan bukti backup:
+
+```powershell
+.\deploy\phase6a.ps1 -Action Down
+```
+
+Compose fase 6A hanya untuk verifikasi lokal. Deployment produksi tetap memakai
+PostgreSQL eksternal, domain HTTPS, SMTP nyata, backup di luar host, dan monitoring
+sesuai [runbook deployment](deploy/RUNBOOK.md).

@@ -62,7 +62,7 @@ Sohib Hotel memakai rasa “buku operasional resepsionis yang rapi”: informasi
 
 ## Typography
 
-Gunakan stack `sans` untuk seluruh UI. Judul memakai bobot tinggi dan letter-spacing rapat; label utilitas kecil memakai kapital dan spacing longgar. Hindari teks dekoratif dan gunakan Bahasa Indonesia yang langsung menyebut tindakan serta pemulihan.
+Gunakan stack `sans` untuk seluruh UI. Judul memakai bobot tinggi dan letter-spacing rapat; label utilitas kecil memakai kapital dan spacing longgar. Hindari teks dekoratif dan gunakan Bahasa Indonesia yang langsung menyebut tindakan serta pemulihan. Invoice PDF A4 adalah pengecualian dokumen cetak: Georgia digunakan dengan hemat pada nama hotel, judul tagihan, dan penutup; data transaksi serta nominal tetap memakai sans-serif agar mudah dipindai dan stabil saat dicetak.
 
 ## Layout
 
@@ -96,7 +96,7 @@ Form menggunakan label nyata, feedback inline, dan `novalidate`. Password disama
 
 ### Iconography
 
-Proyek saat ini memakai simbol teks sederhana di sidebar; label teks tetap wajib untuk tindakan penting.
+Sidebar memakai inline SVG outline dengan ukuran dan ketebalan garis yang seragam. Setiap ikon memperkuat makna menu (ringkasan, kalender booking, kamar, laporan, staf, integrasi, atau hotel), sementara label teks tetap wajib untuk menjaga pemindaian cepat dan aksesibilitas.
 
 ### Motion
 
@@ -105,6 +105,10 @@ Transisi hover singkat saja; animasi tidak boleh menghambat tindakan resepsionis
 ### Content and data visualization
 
 Gunakan kata kerja langsung: “Simpan password baru”, “Keluar”, dan “Nonaktifkan”. Tanggal akses harus menyebut WIB bila waktu batas berpengaruh.
+
+### Dokumen cetak
+
+Invoice PDF memakai ruang putih yang lapang, garis pembatas biru abu, dan satu aksen emas pendek sebagai penanda dokumen. Salinan invoice memakai Bahasa Inggris, sementara nominal tetap menggunakan Rupiah dan waktu tetap mencantumkan WIB. Warna hijau, amber, dan merah hanya menunjukkan status pembayaran. Ringkasan pembayaran membedakan Paid melalui hijau dan bobot tebal, lalu memakai garis pemisah sesudahnya sebelum konteks saldo. Header, identitas tamu, tabel tagihan, ringkasan nominal, dan footer harus tetap dapat dipindai saat dokumen menjadi beberapa halaman.
 
 ## Do's and Don'ts
 
