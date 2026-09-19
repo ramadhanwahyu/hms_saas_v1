@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: ${HMS_POSTGRES_ADMIN_DB:-postgres}
+      POSTGRES_USER: ${HMS_POSTGRES_ADMIN_USER:-hms_cluster_admin}
+      POSTGRES_PASSWORD: ${HMS_POSTGRES_ADMIN_PASSWORD:?Set HMS_POSTGRES_ADMIN_PASSWORD}
+      HMS_APP_DB_NAME: ${DJANGO_DB_NAME:?Set DJANGO_DB_NAME}
+      HMS_APP_DB_USER: ${DJANGO_DB_USER:?Set DJANGO_DB_USER}
+      HMS_APP_DB_PASSWORD: ${DJANGO_DB_PASSWORD:?Set DJANGO_DB_PASSWORD}
+    command:
+      - postgres
+      - -c
+      - max_connections=30
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - wal_compression=on
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    shm_size: 128mb
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deploy/postgres-init.sh:/docker-entrypoint-initdb.d/10-hms-app.sh:ro
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: '10m', max-file: '5'}
+
+  web:
+    environment:
+      DJANGO_DB_HOST: postgres
+      DJANGO_DB_PORT: '5432'
+      # Traffic between containers stays on the private Compose network.
+      DJANGO_DB_SSLMODE: disable
+      WEB_CONCURRENCY: '1'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

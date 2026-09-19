@@ -2,7 +2,8 @@
 
 ## Batas verifikasi
 
-Paket ini menargetkan Linux, Docker Compose, PostgreSQL eksternal, dan TLS di Nginx.
+Paket ini menargetkan Linux, Docker Compose, PostgreSQL, dan TLS di Nginx. Compose
+utama memakai PostgreSQL eksternal; override VPS kecil di bawah menjalankannya lokal.
 Tidak ada worker OTA di Compose. Flag integrasi dipaksa `false` untuk rilis pertama.
 CI menjalankan test pada PostgreSQL 16, termasuk empat race test booking/pembayaran,
 restore drill, build image, dan pembuatan PDF. Hasil lokal SQLite tidak menggantikan
@@ -34,6 +35,27 @@ tanpa menghapus volume atau bukti dengan:
 Fase 6A memakai host SMTP palsu dan tidak mengaktifkan proxy TLS. Pemeriksaan SMTP
 provider, sertifikat/domain, backup di luar host, penerima alert, dan smoke test dari
 jaringan publik dilakukan di fase 6B pada staging/VPS.
+
+## PostgreSQL lokal pada VPS kecil
+
+Untuk rilis awal bertrafik rendah, `compose.vps.yaml` menjalankan PostgreSQL 16 pada
+jaringan internal Compose tanpa memublikasikan port 5432. Override ini menetapkan
+Gunicorn satu worker dan tuning PostgreSQL konservatif untuk VPS 1 vCPU/2 GB.
+Jalankan semua perintah rilis dengan kedua file berikut:
+
+```sh
+docker compose -f compose.yaml -f compose.vps.yaml <command>
+```
+
+Isi `HMS_POSTGRES_ADMIN_PASSWORD` dengan secret yang berbeda dari
+`DJANGO_DB_PASSWORD`. Administrator cluster hanya melakukan bootstrap; Django memakai
+role aplikasi non-superuser. Script `deploy/postgres-init.sh` hanya berjalan ketika
+volume database masih kosong. Perubahan credential setelah volume terbentuk harus
+dilakukan sebagai rotasi database terkoordinasi, bukan hanya dengan mengedit `.env`.
+
+Volume lokal bukan backup. Salin backup terenkripsi ke penyimpanan di luar VPS dan
+uji pemulihannya. Jika trafik atau jumlah tenant bertambah, pindahkan PostgreSQL ke
+layanan terpisah sebelum resource VPS menjadi jenuh.
 
 ## Persiapan operator
 
