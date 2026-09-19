@@ -208,29 +208,35 @@ if DEBUG:
         },
     }
 else:
-    email_host = os.environ.get('DJANGO_EMAIL_HOST')
-    if not email_host:
-        raise ImproperlyConfigured('DJANGO_EMAIL_HOST wajib diisi pada produksi.')
-    email_use_tls = env_bool('DJANGO_EMAIL_USE_TLS', True)
-    email_use_ssl = env_bool('DJANGO_EMAIL_USE_SSL', False)
-    if email_use_tls and email_use_ssl:
-        raise ImproperlyConfigured(
-            'DJANGO_EMAIL_USE_TLS dan DJANGO_EMAIL_USE_SSL tidak boleh aktif bersamaan.'
-        )
-    MAILERS = {
-        'default': {
-            'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
-            'OPTIONS': {
-                'host': email_host,
-                'port': int(os.environ.get('DJANGO_EMAIL_PORT', '587')),
-                'username': os.environ.get('DJANGO_EMAIL_USER') or None,
-                'password': os.environ.get('DJANGO_EMAIL_PASSWORD') or None,
-                'use_tls': email_use_tls,
-                'use_ssl': email_use_ssl,
-                'timeout': int(os.environ.get('DJANGO_EMAIL_TIMEOUT', '10')),
+    EMAIL_ENABLED = env_bool('DJANGO_EMAIL_ENABLED', False)
+    if not EMAIL_ENABLED:
+        # Release pertama belum memiliki alur pengiriman email. Jangan membuat
+        # aplikasi gagal boot hanya karena layanan SMTP belum dipilih.
+        MAILERS = {'default': {'BACKEND': 'django.core.mail.backends.dummy.EmailBackend'}}
+    else:
+        email_host = os.environ.get('DJANGO_EMAIL_HOST')
+        if not email_host:
+            raise ImproperlyConfigured('DJANGO_EMAIL_HOST wajib diisi saat email produksi diaktifkan.')
+        email_use_tls = env_bool('DJANGO_EMAIL_USE_TLS', True)
+        email_use_ssl = env_bool('DJANGO_EMAIL_USE_SSL', False)
+        if email_use_tls and email_use_ssl:
+            raise ImproperlyConfigured(
+                'DJANGO_EMAIL_USE_TLS dan DJANGO_EMAIL_USE_SSL tidak boleh aktif bersamaan.'
+            )
+        MAILERS = {
+            'default': {
+                'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+                'OPTIONS': {
+                    'host': email_host,
+                    'port': int(os.environ.get('DJANGO_EMAIL_PORT', '587')),
+                    'username': os.environ.get('DJANGO_EMAIL_USER') or None,
+                    'password': os.environ.get('DJANGO_EMAIL_PASSWORD') or None,
+                    'use_tls': email_use_tls,
+                    'use_ssl': email_use_ssl,
+                    'timeout': int(os.environ.get('DJANGO_EMAIL_TIMEOUT', '10')),
+                },
             },
-        },
-    }
+        }
 
 DEFAULT_FROM_EMAIL = os.environ.get(
     'DJANGO_DEFAULT_FROM_EMAIL',

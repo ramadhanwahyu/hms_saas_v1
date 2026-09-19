@@ -65,8 +65,9 @@ layanan terpisah sebelum resource VPS menjadi jenuh.
    Compose memasukkannya ke proses. Untuk command di host, ekspor variabel melalui
    secret manager atau service environment. Jangan menaruh secret dalam argumen shell.
 3. Tetapkan `HMS_DOMAIN`, `DJANGO_ALLOWED_HOSTS`, dan origin CSRF ke domain HTTPS nyata.
-   Isi SMTP dan alamat pengirim yang diizinkan provider. Untuk SMTP SSL port 465,
-   set `DJANGO_EMAIL_USE_SSL=true` dan `DJANGO_EMAIL_USE_TLS=false`.
+   SMTP dapat ditunda untuk rilis pertama dengan `DJANGO_EMAIL_ENABLED=false`. Saat
+   diaktifkan, isi SMTP dan alamat pengirim yang diizinkan provider. Untuk SMTP SSL
+   port 465, set `DJANGO_EMAIL_USE_SSL=true` dan `DJANGO_EMAIL_USE_TLS=false`.
 4. Sediakan `fullchain.pem` dan `privkey.pem` di `HMS_TLS_DIRECTORY`; atur renewal sertifikat.
    Hanya port 80/443 proxy dipublikasikan. Jangan membuka port Gunicorn 8000 ke publik:
    Django mempercayai `X-Forwarded-Proto` yang ditimpa Nginx.
@@ -92,8 +93,9 @@ docker compose exec proxy nginx -t
 python deploy/smoke.py https://hms.example.com
 ```
 
-`check_smtp` hanya membuka koneksi TLS/autentikasi; tidak mengirim email. Pengiriman
-sungguhan ke alamat uji yang disetujui tetap perlu diuji operator.
+Saat `DJANGO_EMAIL_ENABLED=false`, `check_smtp` melaporkan bahwa pemeriksaan dilewati.
+Saat aktif, command hanya membuka koneksi TLS/autentikasi dan tidak mengirim email.
+Pengiriman sungguhan ke alamat uji yang disetujui tetap perlu diuji operator.
 
 Pada rilis awal, buat admin platform melalui `docker compose exec web python manage.py
 createsuperuser`. Uji hotel A dan B di staging: login manager/frontdesk, booking,

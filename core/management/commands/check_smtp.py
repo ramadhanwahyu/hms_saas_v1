@@ -1,4 +1,5 @@
 from django.core.mail import mailers
+from django.core.mail.backends.dummy import EmailBackend as DummyEmailBackend
 from django.core.mail.backends.smtp import EmailBackend
 from django.core.management.base import BaseCommand, CommandError
 
@@ -9,6 +10,11 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         try:
             backend = mailers.default
+            if isinstance(backend, DummyEmailBackend):
+                self.stdout.write(self.style.WARNING(
+                    'SMTP belum diaktifkan; pemeriksaan koneksi dilewati untuk rilis pertama.'
+                ))
+                return
             if not isinstance(backend, EmailBackend):
                 raise CommandError('Pemeriksaan memerlukan backend SMTP produksi.')
             try:
