@@ -7,8 +7,9 @@ from django.db import OperationalError
 from django.test import SimpleTestCase, TestCase
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.core.mail.backends.dummy import EmailBackend as DummyEmailBackend
 from django.core.mail.backends.smtp import EmailBackend
+
+from hms.email_backends import DisabledEmailBackend
 
 from hms.operations import SafeJsonFormatter
 
@@ -63,10 +64,16 @@ class ProbeIsolationTests(SimpleTestCase):
 class SMTPCheckTests(SimpleTestCase):
     def test_disabled_smtp_is_reported_as_skipped(self):
         with patch('core.management.commands.check_smtp.mailers') as mailers:
-            mailers.default = DummyEmailBackend()
+            mailers.default = DisabledEmailBackend()
             output = StringIO()
             call_command('check_smtp', stdout=output)
         self.assertIn('SMTP belum diaktifkan', output.getvalue())
+
+    def test_disabled_backend_rejects_accidental_delivery(self):
+        backend = DisabledEmailBackend()
+        with self.assertRaisesMessage(RuntimeError, 'Pengiriman email belum diaktifkan'):
+            backend.send_messages([object()])
+        self.assertEqual(backend.send_messages([]), 0)
 
     def test_console_backend_does_not_report_success(self):
         with self.assertRaises(CommandError):

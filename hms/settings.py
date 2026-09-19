@@ -211,8 +211,9 @@ else:
     EMAIL_ENABLED = env_bool('DJANGO_EMAIL_ENABLED', False)
     if not EMAIL_ENABLED:
         # Release pertama belum memiliki alur pengiriman email. Jangan membuat
-        # aplikasi gagal boot hanya karena layanan SMTP belum dipilih.
-        MAILERS = {'default': {'BACKEND': 'django.core.mail.backends.dummy.EmailBackend'}}
+        # aplikasi gagal boot hanya karena layanan SMTP belum dipilih. Backend
+        # khusus menolak pengiriman tak sengaja alih-alih membuang pesan diam-diam.
+        MAILERS = {'default': {'BACKEND': 'hms.email_backends.DisabledEmailBackend'}}
     else:
         email_host = os.environ.get('DJANGO_EMAIL_HOST')
         if not email_host:
