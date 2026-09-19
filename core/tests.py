@@ -25,6 +25,35 @@ from .services import (
 )
 
 
+class LoginPageTests(TestCase):
+    def test_login_page_has_accessible_operational_login_controls(self):
+        response = self.client.get(reverse('login'), {'next': reverse('rooms:room_list')})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Masuk · Sohib Hotel')
+        self.assertContains(response, 'class="login-layout"')
+        self.assertContains(response, 'class="login-card"')
+        self.assertContains(response, 'images/backgorund.png')
+        self.assertNotContains(response, 'class="login-capabilities"')
+        self.assertNotContains(response, 'Fitur utama Sohib Hotel')
+        self.assertContains(response, 'class="login-form" novalidate')
+        self.assertContains(response, 'name="next" value="/rooms/"')
+        self.assertContains(response, 'autocomplete="username"')
+        self.assertContains(response, 'autocomplete="current-password"')
+        self.assertContains(response, 'data-password-toggle')
+
+    def test_invalid_login_preserves_username_without_rendering_password(self):
+        response = self.client.post(reverse('login'), {
+            'username': 'resepsionis',
+            'password': 'password-salah',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Username atau password tidak sesuai.')
+        self.assertContains(response, 'value="resepsionis"')
+        self.assertNotContains(response, 'value="password-salah"')
+
+
 class HotelAccountDomainTests(TestCase):
     def setUp(self):
         self.hotel = Hotel.objects.create(

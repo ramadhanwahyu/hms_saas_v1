@@ -1,113 +1,87 @@
-<!-- templates/registration/login.html -->
+{% load static %}
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - HMS SaaS</title>
-    <style>
-        :root {
-            --primary-color: #2563eb;
-            --primary-hover: #1d4ed8;
-            --bg-color: #f1f5f9;
-            --card-bg: #ffffff;
-            --text-color: #334155;
-            --border-color: #e2e8f0;
-        }
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-        body {
-            background-color: var(--bg-color);
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-        }
-        .login-card {
-            background-color: var(--card-bg);
-            padding: 40px;
-            border-radius: 8px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-            width: 100%;
-            max-width: 400px;
-            border: 1px solid var(--border-color);
-        }
-        .login-title {
-            text-align: center;
-            margin-bottom: 30px;
-            color: #0f172a;
-        }
-        .form-group {
-            margin-bottom: 20px;
-        }
-        .form-group label {
-            display: block;
-            margin-bottom: 8px;
-            font-size: 0.9rem;
-            color: var(--text-color);
-        }
-        .form-group input {
-            width: 100%;
-            padding: 10px 15px;
-            border: 1px solid var(--border-color);
-            border-radius: 4px;
-            font-size: 1rem;
-            outline: none;
-        }
-        .form-group input:focus {
-            border-color: var(--primary-color);
-        }
-        .btn-login {
-            width: 100%;
-            padding: 12px;
-            background-color: var(--primary-color);
-            color: white;
-            border: none;
-            border-radius: 4px;
-            font-size: 1rem;
-            cursor: pointer;
-            transition: background-color 0.3s;
-        }
-        .btn-login:hover {
-            background-color: var(--primary-hover);
-        }
-        .error-msg {
-            color: #ef4444;
-            font-size: 0.9rem;
-            margin-bottom: 20px;
-            text-align: center;
-            background-color: #fef2f2;
-            padding: 10px;
-            border-radius: 4px;
-        }
-    </style>
+    <title>Masuk · Sohib Hotel</title>
+    <link rel="icon" type="image/png" href="{% static 'images/branding/sohib-hotel-logo.png' %}">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20260919-login-lobby">
+    <link rel="stylesheet" href="{% static 'css/login.css' %}?v=20260919-login-lobby">
 </head>
-<body>
+<body class="login-page">
+    <img class="login-background" src="{% static 'images/backgorund.png' %}" alt="" fetchpriority="high">
+    <main class="login-layout">
+        <section class="login-card" aria-labelledby="login-title">
+            <a class="login-brand" href="{% url 'login' %}" aria-label="Sohib Hotel, halaman masuk">
+                <img src="{% static 'images/branding/sohib-hotel-logo.png' %}" width="42" height="42" alt="">
+                <span>Sohib <strong>Hotel</strong></span>
+            </a>
+            <header class="login-heading">
+                <h1 id="login-title">Selamat datang kembali.</h1>
+                <p>Masuk dengan akun hotel Anda.</p>
+            </header>
+                        {% if form.errors %}
+                            <div class="login-alert" id="login-error" role="alert" tabindex="-1">Username atau password tidak sesuai. Periksa kembali lalu coba masuk.</div>
+                        {% endif %}
 
-    <div class="login-card">
-        <h2 class="login-title">Login SaaS Hotel</h2>
-        
-        {% if form.errors %}
-            <div class="error-msg">Username atau password salah. Silakan coba lagi.</div>
-        {% endif %}
+                        <form method="post" class="login-form" novalidate data-login-form>
+                            {% csrf_token %}
+                            {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+                            <div class="login-field">
+                                <label for="id_username">Username</label>
+                                <input type="text" name="username" id="id_username" value="{{ form.username.value|default_if_none:'' }}" autocomplete="username" required {% if not form.errors %}autofocus{% endif %} aria-describedby="username-help{% if form.errors %} login-error{% endif %}"{% if form.errors %} aria-invalid="true"{% endif %}>
+                                <small id="username-help">Gunakan username yang diberikan manager hotel.</small>
+                            </div>
+                            <div class="login-field">
+                                <label for="id_password">Password</label>
+                                <div class="login-password-control">
+                                    <input type="password" name="password" id="id_password" autocomplete="current-password" required{% if form.errors %} aria-invalid="true" aria-describedby="login-error"{% endif %}>
+                                    <button type="button" class="login-password-toggle" aria-label="Tampilkan password" aria-pressed="false" data-password-toggle>
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.75"></circle></svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <button type="submit" class="login-submit">
+                                <span data-login-submit-label>Masuk ke dashboard</span>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M14 7l5 5-5 5"></path></svg>
+                            </button>
+                        </form>
 
-        <form method="post">
-            {% csrf_token %}
-            <div class="form-group">
-                <label for="id_username">Username</label>
-                <input type="text" name="username" id="id_username" required autofocus>
-            </div>
-            <div class="form-group">
-                <label for="id_password">Password</label>
-                <input type="password" name="password" id="id_password" required>
-            </div>
-            <button type="submit" class="btn-login">Masuk</button>
-        </form>
-    </div>
 
+            <p class="login-help">Kesulitan masuk? Hubungi manager hotel.</p>
+        </section>
+        <footer class="login-footer">Sohib Hotel <span aria-hidden="true">·</span> Sistem manajemen hotel</footer>
+    </main>
+    <script>
+        (() => {
+            const password = document.getElementById('id_password');
+            const toggle = document.querySelector('[data-password-toggle]');
+            const form = document.querySelector('[data-login-form]');
+
+            document.getElementById('login-error')?.focus();
+
+            if (password && toggle) {
+                toggle.addEventListener('click', () => {
+                    const revealed = password.type === 'text';
+                    password.type = revealed ? 'password' : 'text';
+                    toggle.setAttribute('aria-pressed', String(!revealed));
+                    toggle.setAttribute('aria-label', revealed ? 'Tampilkan password' : 'Sembunyikan password');
+                    password.focus();
+                });
+            }
+
+            if (form) {
+                form.addEventListener('submit', () => {
+                    const submit = form.querySelector('button[type="submit"]');
+                    if (submit) {
+                        submit.disabled = true;
+                        submit.setAttribute('aria-busy', 'true');
+                        submit.querySelector('[data-login-submit-label]').textContent = 'Memproses masuk…';
+                    }
+                });
+            }
+        })();
+    </script>
 </body>
 </html>
