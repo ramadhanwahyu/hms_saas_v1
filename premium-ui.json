@@ -1,6 +1,6 @@
 {
   "profile": "product-admin",
-  "sourceRoots": ["templates/bookings", "templates/rooms"],
+  "sourceRoots": ["templates/bookings", "templates/rooms", "templates/dashboard"],
   "locale": "id-ID",
   "canonicalMap": "UX-CONTRACT.md",
   "requiredCapabilities": ["Select/Listbox", "Date", "Form", "CRUD"],

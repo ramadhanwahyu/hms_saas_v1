@@ -12,17 +12,20 @@
     </section>
 
     <section class="card room-form-card">
-        {% if messages %}
-            {% for message in messages %}<div class="rooms-list-alert rooms-list-alert-error">{{ message }}</div>{% endfor %}
+        {% if form.errors %}
+            <div class="rooms-list-alert rooms-list-alert-error" role="alert" tabindex="-1">
+                Periksa kembali data yang ditandai di bawah.
+                {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+            </div>
         {% endif %}
 
         <form method="post" class="room-form" novalidate>
             {% csrf_token %}
-            <section class="room-form-section"><p class="room-form-section-label">Identitas kamar</p><div class="room-form-grid"><div class="form-group"><label for="room-number">Nomor kamar</label><input id="room-number" type="text" name="room_number" class="form-control" value="{{ room.room_number|default:'' }}" required placeholder="Contoh: 101 atau 102A"><small>Nomor harus unik dalam hotel ini.</small></div><div class="form-group"><label for="room-category">Kategori kamar</label><select id="room-category" name="category_id" class="form-control" required><option value="">Pilih kategori</option>{% for cat in categories %}<option value="{{ cat.id }}" {% if room.category.id == cat.id %}selected{% endif %}>{{ cat.name }} &middot; Rp {{ cat.base_price_rupiah }}</option>{% endfor %}</select><small><a href="{% url 'rooms:category_list' %}">Kelola kategori kamar</a> jika belum tersedia.</small></div></div></section>
+            <section class="room-form-section"><p class="room-form-section-label">Identitas kamar</p><div class="room-form-grid"><div class="form-group"><label for="room-number">Nomor kamar</label>{{ form.room_number }}{% for error in form.room_number.errors %}<small id="room-number-error" class="room-field-error" role="alert">{{ error }}</small>{% endfor %}<small>Nomor harus unik dalam hotel ini.</small></div><div class="form-group"><label for="room-category">Kategori kamar</label>{{ form.category_id }}{% for error in form.category_id.errors %}<small id="room-category-error" class="room-field-error" role="alert">{{ error }}</small>{% endfor %}<small><a href="{% url 'rooms:category_list' %}">Kelola kategori kamar</a> jika belum tersedia.</small></div></div></section>
 
-            <section class="room-form-section room-form-status-section"><p class="room-form-section-label">Kesiapan operasional</p><div class="form-group"><label for="room-status">Status kamar</label><select id="room-status" name="operational_status" class="form-control" required>{% for key, value in status_choices %}<option value="{{ key }}" {% if room.operational_status == key %}selected{% endif %}>{{ value }}</option>{% endfor %}</select><small>Status Dirty atau Maintenance membuat kamar tidak tersedia untuk booking baru dari dashboard.</small></div></section>
+            <section class="room-form-section room-form-status-section"><p class="room-form-section-label">Kesiapan operasional</p><div class="form-group"><label for="room-status">Status kamar</label>{{ form.operational_status }}{% for error in form.operational_status.errors %}<small id="room-status-error" class="room-field-error" role="alert">{{ error }}</small>{% endfor %}<small>Status Dirty atau Maintenance membuat kamar tidak tersedia untuk booking baru dari dashboard.</small></div></section>
 
-            {% if room %}<section class="room-form-section"><p class="room-form-section-label">Jejak perubahan</p><div class="form-group"><label for="room-change-reason">Alasan perubahan</label><textarea id="room-change-reason" name="reason" class="form-control" rows="3" required style="resize: none" placeholder="Contoh: kamar selesai dibersihkan atau dialihkan ke kategori baru"></textarea><small>Alasan disimpan bersama nilai sebelum dan sesudah perubahan.</small></div></section>{% endif %}
+            {% if room %}<section class="room-form-section"><p class="room-form-section-label">Jejak perubahan</p><div class="form-group"><label for="room-change-reason">Alasan perubahan</label>{{ form.reason }}{% for error in form.reason.errors %}<small id="room-change-reason-error" class="room-field-error" role="alert">{{ error }}</small>{% endfor %}<small>Alasan wajib diisi jika konfigurasi berubah dan disimpan bersama nilai sebelum dan sesudah perubahan.</small></div></section>{% endif %}
 
             <div class="room-form-actions"><a href="{% url 'rooms:room_list' %}" class="room-form-cancel">Batal</a><button type="submit" class="btn-primary">Simpan kamar</button></div>
         </form>

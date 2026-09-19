@@ -9,6 +9,87 @@ from django.utils import timezone
 from core.models import Employee, Hotel, HotelSubscriptionPayment
 
 
+class AccountFormValidationTests(TestCase):
+    def setUp(self):
+        self.hotel = Hotel.objects.create(
+            name='Hotel Form', active_until=timezone.localdate() + timedelta(days=31)
+        )
+        self.manager = User.objects.create_user(
+            'form-manager', password='ValidPass-123', first_name='Manager'
+        )
+        Employee.objects.create(user=self.manager, hotel=self.hotel, role='MANAGER')
+        self.client.force_login(self.manager)
+
+    def test_empty_staff_form_stays_on_page_and_creates_nothing(self):
+        response = self.client.post(reverse('dashboard:staff_add'), {})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'dashboard/staff_add.html')
+        self.assertContains(response, 'Periksa kembali data yang ditandai di bawah.')
+        self.assertContains(response, 'staff-name-error')
+        self.assertContains(response, 'staff-username-error')
+        self.assertEqual(Employee.objects.filter(hotel=self.hotel).count(), 1)
+
+    def test_invalid_staff_form_preserves_safe_values_but_not_password(self):
+        response = self.client.post(reverse('dashboard:staff_add'), {
+            'first_name': 'Resepsionis Baru',
+            'username': 'resepsionis-baru',
+            'password': 'rahasia-yang-tidak-boleh-tampil',
+            'role': 'BUKAN_ROLE',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'value="Resepsionis Baru"')
+        self.assertContains(response, 'value="resepsionis-baru"')
+        self.assertNotContains(response, 'rahasia-yang-tidak-boleh-tampil')
+        self.assertFalse(User.objects.filter(username='resepsionis-baru').exists())
+
+    def test_invalid_profile_info_stays_on_page_and_does_not_mutate_user(self):
+        response = self.client.post(reverse('dashboard:profile'), {
+            'action': 'update_info',
+            'username': '',
+            'first_name': 'Nama yang belum tersimpan',
+            'email': 'bukan-email',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'dashboard/profile.html')
+        self.assertContains(response, 'Username wajib diisi.')
+        self.assertContains(response, 'Masukkan alamat email yang valid.')
+        self.assertContains(response, 'value="Nama yang belum tersimpan"')
+        self.manager.refresh_from_db()
+        self.assertEqual(self.manager.username, 'form-manager')
+        self.assertEqual(self.manager.first_name, 'Manager')
+
+    def test_empty_password_change_stays_on_profile_with_inline_errors(self):
+        response = self.client.post(reverse('dashboard:profile'), {
+            'action': 'change_password',
+            'old_password': '', 'new_password1': '', 'new_password2': '',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Password belum diperbarui.')
+        self.assertContains(response, 'old-password-error')
+
+    def test_valid_staff_and_profile_forms_still_save(self):
+        staff_response = self.client.post(reverse('dashboard:staff_add'), {
+            'first_name': 'Resepsionis', 'username': 'resepsionis-valid',
+            'password': 'StrongPass-456', 'role': 'FRONTDESK',
+        })
+        profile_response = self.client.post(reverse('dashboard:profile'), {
+            'action': 'update_info', 'username': 'form-manager-baru',
+            'first_name': 'Manager Baru', 'email': 'manager.baru@example.com',
+        })
+
+        self.assertRedirects(staff_response, reverse('dashboard:staff_list'))
+        self.assertRedirects(profile_response, reverse('dashboard:profile'))
+        staff = Employee.objects.get(user__username='resepsionis-valid')
+        self.assertEqual(staff.hotel, self.hotel)
+        self.assertEqual(staff.role, 'FRONTDESK')
+        self.manager.refresh_from_db()
+        self.assertEqual(self.manager.username, 'form-manager-baru')
+
+
 class HotelSubscriptionDisplayTests(TestCase):
     def setUp(self):
         self.hotel = Hotel.objects.create(name='Hotel Satu', active_until=timezone.localdate() + timedelta(days=31))

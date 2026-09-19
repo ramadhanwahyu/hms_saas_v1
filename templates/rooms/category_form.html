@@ -12,15 +12,18 @@
     </section>
 
     <section class="card category-form-card">
-        {% if messages %}
-            {% for message in messages %}<div class="rooms-list-alert rooms-list-alert-error">{{ message }}</div>{% endfor %}
+        {% if form.errors %}
+            <div class="rooms-list-alert rooms-list-alert-error" role="alert" tabindex="-1">
+                Periksa kembali data yang ditandai di bawah.
+                {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+            </div>
         {% endif %}
 
         <form method="post" class="category-form" id="category-form" novalidate>
             {% csrf_token %}
-            <div class="category-form-section"><p class="category-form-section-label">Informasi kategori</p><div class="form-group"><label for="category-name">Nama kategori</label><input id="category-name" type="text" name="name" class="form-control" value="{{ category.name|default:'' }}" required placeholder="Contoh: Deluxe, Suite, Standard"></div><div class="form-group"><label for="category-description">Deskripsi / fasilitas <span>Opsional</span></label><textarea id="category-description" name="description" class="form-control" rows="4" style="resize:none" placeholder="Contoh: AC, TV, air panas, dan pemandangan kota">{{ category.description|default:'' }}</textarea></div></div>
+            <div class="category-form-section"><p class="category-form-section-label">Informasi kategori</p><div class="form-group"><label for="category-name">Nama kategori</label>{{ form.name }}{% for error in form.name.errors %}<small id="category-name-error" class="room-field-error" role="alert">{{ error }}</small>{% endfor %}</div><div class="form-group"><label for="category-description">Deskripsi / fasilitas <span>Opsional</span></label>{{ form.description }}{% for error in form.description.errors %}<small id="category-description-error" class="room-field-error" role="alert">{{ error }}</small>{% endfor %}</div></div>
 
-            <div class="category-form-section category-form-pricing"><p class="category-form-section-label">Tarif &amp; kapasitas</p><div class="category-form-grid"><div class="form-group"><label for="base-price-display">Tarif dasar per malam</label><div class="category-money-input"><span>Rp</span><input id="base-price-display" type="text" inputmode="numeric" autocomplete="off" class="form-control" value="{{ category.base_price|floatformat:0|default:'' }}" required placeholder="500.000"><input id="base-price-value" type="hidden" name="base_price"></div><small>Tarif default yang muncul ketika resepsionis membuat booking.</small></div><div class="form-group"><label for="category-capacity">Kapasitas maksimal</label><div class="category-capacity-input"><input id="category-capacity" type="number" name="capacity" class="form-control" value="{{ category.capacity|default:2 }}" required min="1"><span>orang</span></div><small>Jumlah maksimum tamu dalam satu kamar.</small></div></div></div>
+            <div class="category-form-section category-form-pricing"><p class="category-form-section-label">Tarif &amp; kapasitas</p><div class="category-form-grid"><div class="form-group"><label for="base-price-display">Tarif dasar per malam</label><div class="category-money-input"><span>Rp</span><input id="base-price-display" type="text" inputmode="numeric" autocomplete="off" class="form-control" value="{{ form.base_price.value|default_if_none:'' }}" placeholder="Masukkan nominal" {% if form.base_price.errors %}aria-invalid="true" aria-describedby="base-price-display-error"{% endif %} required>{{ form.base_price }}</div>{% for error in form.base_price.errors %}<small id="base-price-display-error" class="room-field-error" role="alert">{{ error }}</small>{% endfor %}<small>Tarif default yang muncul ketika resepsionis membuat booking.</small></div><div class="form-group"><label for="category-capacity">Kapasitas maksimal</label><div class="category-capacity-input">{{ form.capacity }}<span>orang</span></div>{% for error in form.capacity.errors %}<small id="category-capacity-error" class="room-field-error" role="alert">{{ error }}</small>{% endfor %}<small>Jumlah maksimum tamu dalam satu kamar.</small></div></div></div>
 
             <div class="category-form-actions"><a href="{% url 'rooms:category_list' %}" class="category-form-cancel">Batal</a><button type="submit" class="btn-primary">Simpan kategori</button></div>
         </form>
@@ -45,7 +48,9 @@
 
         displayInput.addEventListener('input', syncPrice);
         displayInput.addEventListener('blur', syncPrice);
-        form.addEventListener('submit', syncPrice);
+        form.addEventListener('submit', function () {
+            valueInput.value = digitsOnly(displayInput.value);
+        });
         syncPrice();
     });
 </script>

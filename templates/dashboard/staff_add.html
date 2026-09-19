@@ -12,14 +12,17 @@
     </section>
 
     <section class="card staff-form-card">
-        {% if messages %}
-            {% for message in messages %}<div class="staff-alert staff-alert-error">{{ message }}</div>{% endfor %}
+        {% if form.errors %}
+            <div class="staff-alert staff-alert-error" role="alert" tabindex="-1">
+                Periksa kembali data yang ditandai di bawah.
+                {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+            </div>
         {% endif %}
-        <form method="post" class="staff-form">
+        <form method="post" class="staff-form" novalidate>
             {% csrf_token %}
-            <section class="staff-form-section"><p class="staff-form-section-label">Identitas login</p><div class="staff-form-grid"><div class="form-group"><label for="staff-name">Nama staf</label><input id="staff-name" type="text" name="first_name" class="form-control" required autocomplete="name" placeholder="Nama lengkap atau panggilan"></div><div class="form-group"><label for="staff-username">Username login</label><input id="staff-username" type="text" name="username" class="form-control" required autocomplete="username" placeholder="Contoh: reception_1"><small>Username harus unik dan akan digunakan saat login.</small></div></div><div class="form-group staff-password-field"><label for="staff-password">Password awal</label><input id="staff-password" type="password" name="password" class="form-control" required autocomplete="new-password" placeholder="Buat password untuk staf"><small>Sampaikan password ini secara aman kepada staf terkait.</small></div></section>
+            <section class="staff-form-section"><p class="staff-form-section-label">Identitas login</p><div class="staff-form-grid"><div class="form-group"><label for="staff-name">Nama staf</label>{{ form.first_name }}{% for error in form.first_name.errors %}<small id="staff-name-error" class="profile-field-error" role="alert">{{ error }}</small>{% endfor %}</div><div class="form-group"><label for="staff-username">Username login</label>{{ form.username }}{% for error in form.username.errors %}<small id="staff-username-error" class="profile-field-error" role="alert">{{ error }}</small>{% endfor %}<small>Username harus unik dan akan digunakan saat login.</small></div></div><div class="form-group staff-password-field"><label for="staff-password">Password awal</label>{{ form.password }}{% for error in form.password.errors %}<small id="staff-password-error" class="profile-field-error" role="alert">{{ error }}</small>{% endfor %}<small>Password tidak ditampilkan kembali jika form perlu diperbaiki.</small></div></section>
 
-            <section class="staff-form-section staff-role-section"><p class="staff-form-section-label">Hak akses</p><div class="form-group"><label for="staff-role">Role akun</label><select id="staff-role" name="role" class="form-control" required><option value="FRONTDESK">Front Desk / Staf</option><option value="MANAGER">Owner / Manager</option></select><small><strong>Front Desk</strong> mengakses operasional harian. <strong>Owner / Manager</strong> juga dapat mengelola staf dan melihat laporan.</small></div></section>
+            <section class="staff-form-section staff-role-section"><p class="staff-form-section-label">Hak akses</p><div class="form-group"><label for="staff-role">Role akun</label>{{ form.role }}{% for error in form.role.errors %}<small id="staff-role-error" class="profile-field-error" role="alert">{{ error }}</small>{% endfor %}<small><strong>Front Desk</strong> mengakses operasional harian. <strong>Owner / Manager</strong> juga dapat mengelola staf dan melihat laporan.</small></div></section>
 
             <div class="staff-form-actions"><a href="{% url 'dashboard:staff_list' %}" class="staff-form-cancel">Batal</a><button type="submit" class="btn-primary">Simpan akun staf</button></div>
         </form>

@@ -3,11 +3,12 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db.models.deletion import ProtectedError
 from django.db.models import Count
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.views.decorators.http import require_GET, require_POST
 from decimal import Decimal, ROUND_HALF_UP
 from bookings.models import BookingItem
 from dashboard.decorators import hotel_required, manager_required
+from .forms import RoomCategoryForm, RoomConfigurationForm
 from .models import Room, RoomCategory
 from .services import (
     RoomLifecycleError,
@@ -25,12 +26,6 @@ def format_rupiah(amount):
         Decimal(amount).quantize(Decimal('1'), rounding=ROUND_HALF_UP), ','
     ).replace(',', '.')
 
-
-def formatted_categories(hotel):
-    categories = list(RoomCategory.objects.filter(hotel=hotel).order_by('name'))
-    for category in categories:
-        category.base_price_rupiah = format_rupiah(category.base_price)
-    return categories
 
 # --- READ: Daftar Kamar ---
 @login_required
@@ -63,31 +58,29 @@ def room_list(request):
 @manager_required
 def room_add(request):
     hotel = request.user.employee.hotel
-    categories = formatted_categories(hotel)
-    
-    if request.method == 'POST':
-        room_number = request.POST.get('room_number')
-        category_id = request.POST.get('category_id')
-        status = request.POST.get('operational_status')
-        
-        # Validasi: Pastikan nomor kamar belum dipakai di hotel ini
-        if Room.objects.filter(hotel=hotel, room_number=room_number).exists():
-            messages.error(request, f"Gagal: Kamar nomor {room_number} sudah ada!")
-        else:
-            category = get_object_or_404(RoomCategory, id=category_id, hotel=hotel)
+    form = RoomConfigurationForm(
+        request.POST if request.method == 'POST' else None, hotel=hotel
+    )
+
+    if request.method == 'POST' and form.is_valid():
+        try:
             with transaction.atomic():
                 Room.objects.create(
                     hotel=hotel,
-                    room_number=room_number,
-                    category=category,
-                    operational_status=status
+                    room_number=form.cleaned_data['room_number'],
+                    category=form.cleaned_data['category_id'],
+                    operational_status=form.cleaned_data['operational_status'],
                 )
-            messages.success(request, f"Kamar {room_number} berhasil ditambahkan.")
+        except IntegrityError:
+            form.add_error('room_number', 'Nomor kamar sudah digunakan. Muat ulang lalu coba lagi.')
+        else:
+            messages.success(request, f"Kamar {form.cleaned_data['room_number']} berhasil ditambahkan.")
             return redirect('rooms:room_list')
-            
+    if request.method == 'POST':
+        form.apply_error_accessibility()
+
     return render(request, 'rooms/form.html', {
-        'categories': categories, 
-        'status_choices': Room.STATUS_CHOICES,
+        'form': form,
         'action': 'Tambah'
     })
 
@@ -98,33 +91,33 @@ def room_add(request):
 def room_edit(request, pk):
     hotel = request.user.employee.hotel
     room = get_object_or_404(Room, id=pk, hotel=hotel)
-    categories = formatted_categories(hotel)
-    
-    if request.method == 'POST':
-        new_room_number = request.POST.get('room_number')
-        category_id = request.POST.get('category_id')
-        status = request.POST.get('operational_status')
-        
+    form = RoomConfigurationForm(
+        request.POST if request.method == 'POST' else None, hotel=hotel, room=room
+    )
+
+    if request.method == 'POST' and form.is_valid():
         try:
             room = update_room_configuration(
                 hotel=hotel,
                 room_id=room.id,
-                room_number=new_room_number,
-                category_id=category_id,
-                operational_status=status,
+                room_number=form.cleaned_data['room_number'],
+                category_id=form.cleaned_data['category_id'].id,
+                operational_status=form.cleaned_data['operational_status'],
                 actor=request.user,
-                reason=request.POST.get('reason'),
+                reason=form.cleaned_data['reason'],
             )
         except (RoomLifecycleError, RoomCategory.DoesNotExist, ValueError) as exc:
-            messages.error(request, f'GAGAL: {exc}')
+            target = 'reason' if 'Alasan' in str(exc) else None
+            form.add_error(target, str(exc))
         else:
-            messages.success(request, f"Kamar {new_room_number} berhasil diperbarui.")
+            messages.success(request, f"Kamar {form.cleaned_data['room_number']} berhasil diperbarui.")
             return redirect('rooms:room_list')
-            
+    if request.method == 'POST':
+        form.apply_error_accessibility()
+
     return render(request, 'rooms/form.html', {
         'room': room,
-        'categories': categories,
-        'status_choices': Room.STATUS_CHOICES,
+        'form': form,
         'action': 'Edit'
     })
 
@@ -223,25 +216,20 @@ def category_list(request):
 @manager_required
 def category_add(request):
     hotel = request.user.employee.hotel
-    
-    if request.method == 'POST':
-        name = request.POST.get('name')
-        description = request.POST.get('description')
-        base_price = request.POST.get('base_price')
-        capacity = request.POST.get('capacity')
-        
-        # Validasi: Cek nama kategori duplikat (case-insensitive)
-        if RoomCategory.objects.filter(hotel=hotel, name__iexact=name).exists():
-            messages.error(request, f"Kategori dengan nama '{name}' sudah ada.")
+    form = RoomCategoryForm(request.POST if request.method == 'POST' else None, hotel=hotel)
+
+    if request.method == 'POST' and form.is_valid():
+        try:
+            with transaction.atomic():
+                category = form.save()
+        except IntegrityError:
+            form.add_error('name', 'Nama kategori sudah digunakan. Muat ulang lalu coba lagi.')
         else:
-            RoomCategory.objects.create(
-                hotel=hotel, name=name, description=description, 
-                base_price=base_price, capacity=capacity
-            )
-            messages.success(request, f"Kategori '{name}' berhasil ditambahkan.")
+            messages.success(request, f"Kategori '{category.name}' berhasil ditambahkan.")
             return redirect('rooms:category_list')
-            
-    return render(request, 'rooms/category_form.html', {'action': 'Tambah'})
+    if request.method == 'POST':
+        form.apply_error_accessibility()
+    return render(request, 'rooms/category_form.html', {'action': 'Tambah', 'form': form})
 
 # --- UPDATE: Edit Kategori ---
 @login_required
@@ -250,26 +238,24 @@ def category_add(request):
 def category_edit(request, pk):
     hotel = request.user.employee.hotel
     category = get_object_or_404(RoomCategory, id=pk, hotel=hotel)
-    
-    if request.method == 'POST':
-        name = request.POST.get('name')
-        description = request.POST.get('description')
-        base_price = request.POST.get('base_price')
-        capacity = request.POST.get('capacity')
-        
-        # Cek duplikat jika namanya diubah
-        if name.lower() != category.name.lower() and RoomCategory.objects.filter(hotel=hotel, name__iexact=name).exists():
-            messages.error(request, f"Kategori '{name}' sudah digunakan.")
+    form = RoomCategoryForm(
+        request.POST if request.method == 'POST' else None, hotel=hotel, instance=category
+    )
+
+    if request.method == 'POST' and form.is_valid():
+        try:
+            with transaction.atomic():
+                category = form.save()
+        except IntegrityError:
+            form.add_error('name', 'Nama kategori sudah digunakan. Muat ulang lalu coba lagi.')
         else:
-            category.name = name
-            category.description = description
-            category.base_price = base_price
-            category.capacity = capacity
-            category.save()
-            messages.success(request, f"Kategori '{name}' berhasil diperbarui.")
+            messages.success(request, f"Kategori '{category.name}' berhasil diperbarui.")
             return redirect('rooms:category_list')
-            
-    return render(request, 'rooms/category_form.html', {'category': category, 'action': 'Edit'})
+    if request.method == 'POST':
+        form.apply_error_accessibility()
+    return render(request, 'rooms/category_form.html', {
+        'category': category, 'action': 'Edit', 'form': form,
+    })
 
 # --- DELETE: Hapus Kategori ---
 @login_required

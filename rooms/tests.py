@@ -282,6 +282,95 @@ class RoomAuthorizationTests(TestCase):
 
         self.assertRedirects(response, reverse('dashboard:dashboard'))
 
+    def test_room_add_with_empty_fields_stays_on_form_with_inline_errors(self):
+        self.client.force_login(self.manager)
+        room_count = Room.objects.filter(hotel=self.hotel).count()
+
+        response = self.client.post(reverse('rooms:room_add'), {})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'rooms/form.html')
+        self.assertContains(response, 'Periksa kembali data yang ditandai di bawah.')
+        self.assertContains(response, 'room-number-error')
+        self.assertContains(response, 'room-category-error')
+        self.assertEqual(Room.objects.filter(hotel=self.hotel).count(), room_count)
+
+    def test_room_add_with_foreign_category_shows_error_instead_of_404(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.post(reverse('rooms:room_add'), {
+            'room_number': '202',
+            'category_id': self.other_category.id,
+            'operational_status': 'READY',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Masukkan pilihan yang valid')
+        self.assertFalse(Room.objects.filter(hotel=self.hotel, room_number='202').exists())
+
+    def test_category_add_with_empty_fields_stays_on_form_with_inline_errors(self):
+        self.client.force_login(self.manager)
+        category_count = RoomCategory.objects.filter(hotel=self.hotel).count()
+
+        response = self.client.post(reverse('rooms:category_add'), {
+            'name': '', 'description': 'Tetap di form', 'base_price': '', 'capacity': '',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'rooms/category_form.html')
+        self.assertContains(response, 'Nama kategori wajib diisi.')
+        self.assertContains(response, 'Tarif dasar wajib diisi.')
+        self.assertContains(response, 'Kapasitas maksimal wajib diisi.')
+        self.assertContains(response, 'Tetap di form')
+        self.assertEqual(RoomCategory.objects.filter(hotel=self.hotel).count(), category_count)
+
+    def test_invalid_room_and_category_edits_do_not_mutate_existing_records(self):
+        self.client.force_login(self.manager)
+
+        room_response = self.client.post(reverse('rooms:room_edit', args=[self.room.id]), {
+            'room_number': '', 'category_id': '', 'operational_status': '', 'reason': '',
+        })
+        category_response = self.client.post(
+            reverse('rooms:category_edit', args=[self.category.id]),
+            {'name': '', 'description': 'Tidak tersimpan', 'base_price': '-1', 'capacity': '0'},
+        )
+
+        self.assertEqual(room_response.status_code, 200)
+        self.assertEqual(category_response.status_code, 200)
+        self.room.refresh_from_db()
+        self.category.refresh_from_db()
+        self.assertEqual(self.room.room_number, '101')
+        self.assertEqual(self.category.name, 'Standard')
+        self.assertNotEqual(self.category.description, 'Tidak tersimpan')
+
+    def test_valid_room_and_category_forms_still_save_expected_values(self):
+        self.client.force_login(self.manager)
+
+        category_response = self.client.post(reverse('rooms:category_add'), {
+            'name': 'Suite', 'description': 'Kamar luas',
+            'base_price': '750000', 'capacity': '3',
+        })
+        suite = RoomCategory.objects.get(hotel=self.hotel, name='Suite')
+        room_response = self.client.post(reverse('rooms:room_add'), {
+            'room_number': '202', 'category_id': suite.id,
+            'operational_status': 'READY',
+        })
+
+        self.assertRedirects(category_response, reverse('rooms:category_list'))
+        self.assertRedirects(room_response, reverse('rooms:room_list'))
+        self.assertEqual(suite.base_price, Decimal('750000'))
+        self.assertTrue(Room.objects.filter(
+            hotel=self.hotel, room_number='202', category=suite
+        ).exists())
+
+    def test_category_edit_displays_unscaled_existing_price(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.get(reverse('rooms:category_edit', args=[self.category.id]))
+
+        self.assertContains(response, 'value="250000"')
+        self.assertNotContains(response, 'value="25000000"')
+
     def test_frontdesk_does_not_see_retired_rooms(self):
         self.room.lifecycle_status = Room.LifecycleStatus.RETIRED
         self.room.operational_status = 'MAINTENANCE'

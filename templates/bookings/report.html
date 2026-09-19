@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load l10n %}
 
 {% block title %}Laporan - Sohib Hotel{% endblock %}
 {% block page_title %}Laporan{% endblock %}
@@ -48,7 +49,7 @@
             {% for cat in category_stats %}
                 <article class="report-category-card">
                     <div class="report-category-top"><strong>{{ cat.name }}</strong><span>{{ cat.occupancy }}%</span></div>
-                    <div class="report-progress" role="progressbar" aria-label="Okupansi {{ cat.name }}" aria-valuenow="{{ cat.occupancy }}" aria-valuemin="0" aria-valuemax="100"><i style="width: {{ cat.occupancy }}%;"></i></div>
+                    <div class="report-progress" role="progressbar" aria-label="Okupansi {{ cat.name }}" aria-valuenow="{{ cat.occupancy|unlocalize }}" aria-valuemin="0" aria-valuemax="100"><i style="width: {{ cat.occupancy|unlocalize }}%;"></i></div>
                     <p><b>{{ cat.total_rooms }}</b> kamar <em>&middot;</em> <b>{{ cat.sold_nights }}</b> malam terjual</p>
                 </article>
             {% empty %}

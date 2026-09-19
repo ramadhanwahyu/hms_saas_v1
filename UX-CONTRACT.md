@@ -52,3 +52,8 @@ Tarif pada atribut data HTML memakai format angka tanpa lokalisasi; tampilan inp
 memakai Rupiah Indonesia. Memilih opsi kamar kosong mengosongkan harga.
 
 UI menggunakan Bahasa Indonesia dan `Asia/Jakarta`. Form memiliki label, status fokus, CSRF, urutan keyboard alami, dan pesan server yang menjelaskan perbaikan yang perlu dilakukan.
+Kiriman form yang tidak valid tetap berada pada halaman form dengan status HTTP 200,
+menandai field bermasalah, dan mempertahankan nilai aman yang sudah diisi. Password
+tidak pernah ditampilkan kembali. Pilihan relasi tenant divalidasi dari queryset milik
+hotel aktif sehingga ID hotel lain menjadi error field tanpa membuka halaman 404 atau
+menulis data sebagian.

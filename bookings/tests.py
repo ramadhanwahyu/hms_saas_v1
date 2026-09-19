@@ -245,6 +245,7 @@ class AddBookingValidationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Laporan bulanan')
         self.assertContains(response, 'Rp 500.000')
+        self.assertContains(response, 'style="width: 6.7%;"')
 
     def test_creates_complete_booking_with_decimal_total(self):
         response = self.client.post(self.url, self.payload(**{

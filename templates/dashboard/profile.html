@@ -17,11 +17,12 @@
     <div class="profile-layout">
         <section class="card profile-info-card">
             <div class="profile-card-heading"><span class="profile-large-avatar">{{ request.user.first_name|default:request.user.username|first|upper }}</span><div><p class="profile-eyebrow">Profil pengguna</p><h3>{{ request.user.first_name|default:request.user.username }}</h3><span>{{ request.user.employee.get_role_display }}</span></div></div>
-            <form method="post" class="profile-form">
+            <form method="post" class="profile-form" novalidate>
                 {% csrf_token %}<input type="hidden" name="action" value="update_info">
-                <div class="form-group"><label for="profile-username">Username</label><input id="profile-username" type="text" name="username" class="form-control" value="{{ request.user.username }}" required autocomplete="username"><small>Digunakan untuk masuk ke akun Anda.</small></div>
-                <div class="form-group"><label for="profile-name">Nama Lengkap</label><input id="profile-name" type="text" name="first_name" class="form-control" value="{{ request.user.first_name }}" autocomplete="name" placeholder="Masukkan nama lengkap"></div>
-                <div class="form-group"><label for="profile-email">Email</label><input id="profile-email" type="email" name="email" class="form-control" value="{{ request.user.email }}" autocomplete="email" placeholder="nama@email.com"></div>
+                {% if profile_form.errors %}<div class="profile-alert profile-alert-error" role="alert" tabindex="-1">Periksa kembali informasi profil yang ditandai.</div>{% endif %}
+                <div class="form-group"><label for="profile-username">Username</label>{{ profile_form.username }}{% for error in profile_form.username.errors %}<small id="profile-username-error" class="profile-field-error" role="alert">{{ error }}</small>{% endfor %}<small>Digunakan untuk masuk ke akun Anda.</small></div>
+                <div class="form-group"><label for="profile-name">Nama Lengkap</label>{{ profile_form.first_name }}{% for error in profile_form.first_name.errors %}<small id="profile-name-error" class="profile-field-error" role="alert">{{ error }}</small>{% endfor %}</div>
+                <div class="form-group"><label for="profile-email">Email</label>{{ profile_form.email }}{% for error in profile_form.email.errors %}<small id="profile-email-error" class="profile-field-error" role="alert">{{ error }}</small>{% endfor %}</div>
                 <div class="profile-access-summary"><div><span>Role akses</span><strong>{{ request.user.employee.get_role_display }}</strong></div><div><span>Hotel aktif</span><strong>{{ request.user.employee.hotel.name }}</strong></div></div>
                 <button type="submit" class="btn-primary">Simpan perubahan</button>
             </form>
@@ -29,11 +30,13 @@
 
         <section class="card profile-password-card">
             <div class="profile-password-heading"><p class="profile-eyebrow">Keamanan akun</p><h3>Ubah password</h3><p>Gunakan password yang kuat dan jangan membagikannya kepada orang lain.</p></div>
-            <form method="post" class="profile-form profile-password-form">
+            <form method="post" class="profile-form profile-password-form" novalidate>
                 {% csrf_token %}<input type="hidden" name="action" value="change_password">
-                <div class="form-group"><label for="old-password">Password saat ini</label><input id="old-password" type="password" name="old_password" class="form-control" required autocomplete="current-password"></div>
-                <div class="form-group"><label for="new-password">Password baru</label><input id="new-password" type="password" name="new_password1" class="form-control" required autocomplete="new-password"></div>
-                <div class="form-group"><label for="confirm-password">Konfirmasi password baru</label><input id="confirm-password" type="password" name="new_password2" class="form-control" required autocomplete="new-password"></div>
+                {% if password_form.errors %}<div class="profile-alert profile-alert-error" role="alert" tabindex="-1">Password belum diperbarui. Periksa bagian yang ditandai.</div>{% endif %}
+                {% for error in password_form.non_field_errors %}<small class="profile-field-error" role="alert">{{ error }}</small>{% endfor %}
+                <div class="form-group"><label for="old-password">Password saat ini</label>{{ password_form.old_password }}{% for error in password_form.old_password.errors %}<small id="old-password-error" class="profile-field-error" role="alert">{{ error }}</small>{% endfor %}</div>
+                <div class="form-group"><label for="new-password">Password baru</label>{{ password_form.new_password1 }}{% for error in password_form.new_password1.errors %}<small id="new-password-error" class="profile-field-error" role="alert">{{ error }}</small>{% endfor %}</div>
+                <div class="form-group"><label for="confirm-password">Konfirmasi password baru</label>{{ password_form.new_password2 }}{% for error in password_form.new_password2.errors %}<small id="confirm-password-error" class="profile-field-error" role="alert">{{ error }}</small>{% endfor %}</div>
                 <button type="submit" class="profile-password-button">Perbarui password</button>
             </form>
         </section>

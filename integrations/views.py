@@ -133,7 +133,7 @@ def connection_list(request):
 def connection_create(request):
     hotel = _hotel(request)
     form = DistributionConnectionForm(
-        request.POST or None,
+        request.POST if request.method == 'POST' else None,
         hotel=hotel,
         initial={'provider_type': DistributionConnection.ProviderType.FAKE},
     )
@@ -163,7 +163,7 @@ def connection_create(request):
 def connection_edit(request, pk):
     connection = _connection(request, pk)
     form = DistributionConnectionForm(
-        request.POST or None,
+        request.POST if request.method == 'POST' else None,
         instance=connection,
         hotel=connection.hotel,
     )
@@ -216,7 +216,7 @@ def connection_detail(request, pk):
 def mapping_create(request, connection_pk):
     connection = _connection(request, connection_pk)
     form = DistributionRoomTypeMappingForm(
-        request.POST or None,
+        request.POST if request.method == 'POST' else None,
         connection=connection,
     )
     if request.method == 'POST' and form.is_valid():
@@ -251,7 +251,7 @@ def mapping_edit(request, connection_pk, pk):
         connection=connection,
     )
     form = DistributionRoomTypeMappingForm(
-        request.POST or None,
+        request.POST if request.method == 'POST' else None,
         instance=mapping,
         connection=connection,
     )
@@ -366,7 +366,7 @@ def simulate_fake_reservation(request, connection_pk):
         messages.error(request, 'Aktifkan koneksi sebelum memakai simulator.')
         return redirect('integrations:connection_detail', pk=connection.pk)
     form = FakeReservationSimulationForm(
-        request.POST or None,
+        request.POST if request.method == 'POST' else None,
         connection=connection,
     )
     if request.method == 'POST' and form.is_valid():

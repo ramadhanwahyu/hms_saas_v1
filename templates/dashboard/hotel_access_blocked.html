@@ -8,6 +8,6 @@
     <p class="dashboard-eyebrow">Status akun hotel</p>
     <h2 style="margin-top: 0;">Akses operasional tidak tersedia</h2>
     <p style="color: var(--muted); line-height: 1.6;">{{ hotel_access_message }}</p>
-    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="button-secondary">Keluar</button></form>
+    <form method="post" action="{% url 'logout' %}" novalidate>{% csrf_token %}<button type="submit" class="button-secondary">Keluar</button></form>
 </section>
 {% endblock %}

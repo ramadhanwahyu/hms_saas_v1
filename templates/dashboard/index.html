@@ -54,7 +54,7 @@
                         <td><strong>{{ arrival.guest.first_name }}</strong></td>
                         <td>{% for item in arrival.items.all %}<span class="room-chip">{{ item.room.room_number|default:"?" }}</span>{% endfor %}</td>
                         <td><span class="badge {% if arrival.status == 'PENDING' %}badge-pending{% else %}badge-confirmed{% endif %}">{{ arrival.get_status_display }}</span></td>
-                        <td>{% if arrival.status == 'CONFIRMED' %}<form method="post" action="{% url 'bookings:action_check_in' arrival.id %}" onclick="event.stopPropagation();">{% csrf_token %}<button type="submit" class="quick-action quick-checkin">Check-in</button></form>{% else %}<span style="color: var(--muted); font-size: 11px;">Belum dibayar</span>{% endif %}</td>
+                        <td>{% if arrival.status == 'CONFIRMED' %}<form method="post" action="{% url 'bookings:action_check_in' arrival.id %}" onclick="event.stopPropagation();" novalidate>{% csrf_token %}<button type="submit" class="quick-action quick-checkin">Check-in</button></form>{% else %}<span style="color: var(--muted); font-size: 11px;">Belum dibayar</span>{% endif %}</td>
                     </tr>
                 {% empty %}<tr><td colspan="4" class="empty-state">Tidak ada tamu masuk hari ini.</td></tr>{% endfor %}
             </tbody></table>
@@ -68,7 +68,7 @@
                         <td><strong>{{ departure.guest.first_name }}</strong></td>
                         <td>{% for item in departure.items.all %}<span class="room-chip">{{ item.room.room_number|default:"?" }}</span>{% endfor %}</td>
                         <td><span class="badge badge-confirmed">Di kamar</span></td>
-                        <td>{% if departure.balance_due == 0 %}<form method="post" action="{% url 'bookings:action_check_out' departure.id %}" onclick="event.stopPropagation();">{% csrf_token %}<button type="submit" class="quick-action quick-checkout">Check-out</button></form>{% else %}<a href="{% url 'bookings:detail_booking' departure.id %}" class="quick-action">Tinjau tagihan</a>{% endif %}</td>
+                        <td>{% if departure.balance_due == 0 %}<form method="post" action="{% url 'bookings:action_check_out' departure.id %}" onclick="event.stopPropagation();" novalidate>{% csrf_token %}<button type="submit" class="quick-action quick-checkout">Check-out</button></form>{% else %}<a href="{% url 'bookings:detail_booking' departure.id %}" class="quick-action">Tinjau tagihan</a>{% endif %}</td>
                     </tr>
                 {% empty %}<tr><td colspan="4" class="empty-state">Tidak ada jadwal keberangkatan.</td></tr>{% endfor %}
             </tbody></table>

@@ -9,20 +9,20 @@ from rooms.services.availability import (
 from bookings.models import Booking, BookingItem
 from bookings.services import get_booking_payment_summary
 from django.contrib.auth import update_session_auth_hash
-from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.models import User
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.core.paginator import Paginator
 from django.views.decorators.http import require_POST
 from django.views.decorators.http import require_http_methods
+from django.db import transaction
 from django.db.models import Count, Prefetch, Q
 from django.utils import timezone
 from .decorators import hotel_required, manager_required, platform_admin_required
 from .forms import (HotelLifecycleActionForm, HotelProvisionForm, LegacyHotelAccessForm, PlatformHotelEditForm,
                     PlatformManagerEditForm, PlatformManagerPasswordResetForm,
-                    SubscriptionPaymentForm, TemporaryPasswordChangeForm,
-                    VoidSubscriptionPaymentForm)
+                    ProfileInfoForm, ProfilePasswordChangeForm, StaffCreationForm,
+                    SubscriptionPaymentForm, TemporaryPasswordChangeForm, VoidSubscriptionPaymentForm)
 from core.models import Employee, Hotel
 from core.services.hotel_access import format_wib_access_deadline
 from core.services import (HotelAccessDenied, HotelLifecycleError, activate_hotel,
@@ -151,35 +151,33 @@ def dashboard_home(request):
 @hotel_required
 def profile_settings(request):
     user = request.user
+    profile_form = ProfileInfoForm(instance=user)
+    password_form = ProfilePasswordChangeForm(user)
     if request.method == 'POST':
         action = request.POST.get('action')
-        
+
         if action == 'update_info':
-            username = request.POST.get('username').strip()
-            # Cek duplikasi username
-            if User.objects.filter(username=username).exclude(id=user.id).exists():
-                messages.error(request, 'Username tersebut sudah digunakan.')
-            else:
-                user.username = username
-                user.first_name = request.POST.get('first_name').strip()
-                user.email = request.POST.get('email').strip()
-                user.save()
+            profile_form = ProfileInfoForm(request.POST, instance=user)
+            if profile_form.is_valid():
+                profile_form.save()
                 messages.success(request, 'Profil berhasil diperbarui!')
-            return redirect('dashboard:profile')
-            
+                return redirect('dashboard:profile')
+            profile_form.apply_error_accessibility()
+
         elif action == 'change_password':
-            form = PasswordChangeForm(user, request.POST)
-            if form.is_valid():
-                updated_user = form.save()
+            password_form = ProfilePasswordChangeForm(user, request.POST)
+            if password_form.is_valid():
+                updated_user = password_form.save()
                 update_session_auth_hash(request, updated_user)
                 messages.success(request, 'Password berhasil diubah!')
                 return redirect('dashboard:profile')
-            else:
-                for error in form.errors.values():
-                    messages.error(request, error)
-                    
-    form = PasswordChangeForm(user)
-    return render(request, 'dashboard/profile.html', {'form': form})
+            password_form.apply_error_accessibility()
+        else:
+            messages.error(request, 'Tindakan profil tidak dikenali.')
+
+    return render(request, 'dashboard/profile.html', {
+        'profile_form': profile_form, 'password_form': password_form,
+    })
 
 
 @login_required
@@ -190,7 +188,9 @@ def temporary_password_change(request):
     if employee is None or not employee.must_change_password:
         return redirect('dashboard:dashboard')
 
-    form = TemporaryPasswordChangeForm(request.user, request.POST or None)
+    form = TemporaryPasswordChangeForm(
+        request.user, request.POST if request.method == 'POST' else None
+    )
     if request.method == 'POST' and form.is_valid():
         updated_user = form.save()
         employee.must_change_password = False
@@ -258,7 +258,7 @@ def platform_hotel_list(request):
 @login_required
 @platform_admin_required
 def platform_hotel_add(request):
-    form = HotelProvisionForm(request.POST or None)
+    form = HotelProvisionForm(request.POST if request.method == 'POST' else None)
     if request.method == 'POST' and form.is_valid():
         hotel, manager = provision_hotel(actor=request.user,
             hotel_data={k: form.cleaned_data[k] for k in ('name', 'address', 'phone', 'email')},
@@ -284,11 +284,12 @@ def platform_hotel_detail(request, hotel_id):
 def platform_hotel_manage(request, hotel_id):
     hotel = get_object_or_404(Hotel, pk=hotel_id)
     manager = hotel.employees.filter(role='MANAGER').select_related('user').order_by('id').first()
-    hotel_form = PlatformHotelEditForm(request.POST or None, instance=hotel, prefix='hotel')
+    form_data = request.POST if request.method == 'POST' else None
+    hotel_form = PlatformHotelEditForm(form_data, instance=hotel, prefix='hotel')
     manager_form = PlatformManagerEditForm(
-        request.POST or None, manager=manager, prefix='manager',
+        form_data, manager=manager, prefix='manager',
     ) if manager else None
-    password_form = PlatformManagerPasswordResetForm(request.POST or None, prefix='password') if manager else None
+    password_form = PlatformManagerPasswordResetForm(form_data, prefix='password') if manager else None
 
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -341,7 +342,7 @@ def platform_hotel_normalize_access(request, hotel_id):
     if hotel.active_until is not None or hotel.initial_access_until is not None:
         messages.info(request, 'Hotel ini sudah memiliki masa aktif yang ditetapkan.')
         return redirect('dashboard:platform_hotel_detail', hotel_id=hotel.id)
-    form = LegacyHotelAccessForm(request.POST or None)
+    form = LegacyHotelAccessForm(request.POST if request.method == 'POST' else None)
     if request.method == 'POST' and form.is_valid():
         try:
             normalize_legacy_access_until(
@@ -433,21 +434,22 @@ def staff_list(request):
 @manager_required
 def staff_add(request):
     hotel = request.user.employee.hotel
+    form = StaffCreationForm(request.POST if request.method == 'POST' else None)
+    if request.method == 'POST' and form.is_valid():
+        with transaction.atomic():
+            new_user = User.objects.create_user(
+                username=form.cleaned_data['username'],
+                password=form.cleaned_data['password'],
+                first_name=form.cleaned_data['first_name'],
+            )
+            Employee.objects.create(
+                user=new_user, hotel=hotel, role=form.cleaned_data['role']
+            )
+        messages.success(request, f"Akun {form.cleaned_data['first_name']} berhasil dibuat!")
+        return redirect('dashboard:staff_list')
     if request.method == 'POST':
-        username = request.POST.get('username').strip()
-        first_name = request.POST.get('first_name').strip()
-        password = request.POST.get('password')
-        role = request.POST.get('role')
-        
-        if User.objects.filter(username=username).exists():
-            messages.error(request, 'Username sudah terdaftar!')
-        else:
-            new_user = User.objects.create_user(username=username, password=password, first_name=first_name)
-            Employee.objects.create(user=new_user, hotel=hotel, role=role)
-            messages.success(request, f'Akun {first_name} berhasil dibuat!')
-            return redirect('dashboard:staff_list')
-            
-    return render(request, 'dashboard/staff_add.html')
+        form.apply_error_accessibility()
+    return render(request, 'dashboard/staff_add.html', {'form': form})
 
 @login_required
 @hotel_required
