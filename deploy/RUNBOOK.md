@@ -136,6 +136,25 @@ Jadwalkan backup harian dengan scheduler platform, nama timestamp unik, serta al
 exit nonzero. Backup logis harian berpotensi kehilangan perubahan sejak dump terakhir;
 jika kebutuhan pemulihan lebih ketat, aktifkan backup kontinu/PITR dari layanan PostgreSQL.
 
+Untuk PostgreSQL lokal melalui `compose.vps.yaml`, gunakan `deploy/backup_vps.sh`.
+Skrip menjalankan `pg_dump` dari container PostgreSQL tanpa mengekspos password pada
+argumen proses, memvalidasi daftar arsip, membuat checksum SHA-256, membatasi izin file,
+dan menyimpan backup lokal selama 14 hari. Unit `deploy/systemd/hms-backup.*` menjalankan
+backup setiap hari sekitar pukul 02:15 WIB dengan jeda acak sampai 30 menit.
+
+```sh
+install -d -m 700 /var/backups/hms
+install -m 644 deploy/systemd/hms-backup.service /etc/systemd/system/
+install -m 644 deploy/systemd/hms-backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now hms-backup.timer
+systemctl start hms-backup.service
+```
+
+Periksa hasil dengan `systemctl status hms-backup.service`, `journalctl -u
+hms-backup.service`, dan `sha256sum --check` dari direktori backup. Backup lokal tetap
+harus disalin secara terenkripsi ke penyimpanan di luar VPS.
+
 Untuk drill, buat database **kosong** `hms_restore_<label>` pada server yang sama,
 dengan owner yang bisa menjalankan restore. Jangan hubungkan worker/aplikasi publik
 ke database drill. Script tidak membuat database, tidak memakai `--clean`, dan menolak

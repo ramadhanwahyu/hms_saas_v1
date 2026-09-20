@@ -6,11 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Masuk · Sohib Hotel</title>
     <link rel="icon" type="image/png" href="{% static 'images/branding/sohib-hotel-logo.png' %}">
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20260919-login-lobby">
-    <link rel="stylesheet" href="{% static 'css/login.css' %}?v=20260919-login-lobby">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20260920-login-architecture">
+    <link rel="stylesheet" href="{% static 'css/login.css' %}?v=20260920-login-architecture">
 </head>
 <body class="login-page">
-    <img class="login-background" src="{% static 'images/backgorund.png' %}" alt="" fetchpriority="high">
     <main class="login-layout">
         <section class="login-card" aria-labelledby="login-title">
             <a class="login-brand" href="{% url 'login' %}" aria-label="Sohib Hotel, halaman masuk">
@@ -21,33 +20,32 @@
                 <h1 id="login-title">Selamat datang kembali.</h1>
                 <p>Masuk dengan akun hotel Anda.</p>
             </header>
-                        {% if form.errors %}
-                            <div class="login-alert" id="login-error" role="alert" tabindex="-1">Username atau password tidak sesuai. Periksa kembali lalu coba masuk.</div>
-                        {% endif %}
+            {% if form.errors %}
+                <div class="login-alert" id="login-error" role="alert" tabindex="-1">Username atau password tidak sesuai. Periksa kembali lalu coba masuk.</div>
+            {% endif %}
 
-                        <form method="post" class="login-form" novalidate data-login-form>
-                            {% csrf_token %}
-                            {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-                            <div class="login-field">
-                                <label for="id_username">Username</label>
-                                <input type="text" name="username" id="id_username" value="{{ form.username.value|default_if_none:'' }}" autocomplete="username" required {% if not form.errors %}autofocus{% endif %} aria-describedby="username-help{% if form.errors %} login-error{% endif %}"{% if form.errors %} aria-invalid="true"{% endif %}>
-                                <small id="username-help">Gunakan username yang diberikan manager hotel.</small>
-                            </div>
-                            <div class="login-field">
-                                <label for="id_password">Password</label>
-                                <div class="login-password-control">
-                                    <input type="password" name="password" id="id_password" autocomplete="current-password" required{% if form.errors %} aria-invalid="true" aria-describedby="login-error"{% endif %}>
-                                    <button type="button" class="login-password-toggle" aria-label="Tampilkan password" aria-pressed="false" data-password-toggle>
-                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.75"></circle></svg>
-                                    </button>
-                                </div>
-                            </div>
-                            <button type="submit" class="login-submit">
-                                <span data-login-submit-label>Masuk ke dashboard</span>
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M14 7l5 5-5 5"></path></svg>
-                            </button>
-                        </form>
-
+            <form method="post" class="login-form" novalidate data-login-form>
+                {% csrf_token %}
+                {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+                <div class="login-field">
+                    <label for="id_username">Username</label>
+                    <input type="text" name="username" id="id_username" value="{{ form.username.value|default_if_none:'' }}" autocomplete="username" required {% if not form.errors %}autofocus{% endif %} aria-describedby="username-help{% if form.errors %} login-error{% endif %}"{% if form.errors %} aria-invalid="true"{% endif %}>
+                    <small id="username-help">Gunakan username yang diberikan manager hotel.</small>
+                </div>
+                <div class="login-field">
+                    <label for="id_password">Password</label>
+                    <div class="login-password-control">
+                        <input type="password" name="password" id="id_password" autocomplete="current-password" required{% if form.errors %} aria-invalid="true" aria-describedby="login-error"{% endif %}>
+                        <button type="button" class="login-password-toggle" aria-label="Tampilkan password" aria-pressed="false" data-password-toggle>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.75"></circle></svg>
+                        </button>
+                    </div>
+                </div>
+                <button type="submit" class="login-submit">
+                    <span data-login-submit-label>Masuk ke dashboard</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M14 7l5 5-5 5"></path></svg>
+                </button>
+            </form>
 
             <p class="login-help">Kesulitan masuk? Hubungi manager hotel.</p>
         </section>

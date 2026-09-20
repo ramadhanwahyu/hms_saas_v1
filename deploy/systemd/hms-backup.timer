@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Sohib HMS PostgreSQL backup daily
+
+[Timer]
+OnCalendar=*-*-* 02:15:00 Asia/Jakarta
+RandomizedDelaySec=30m
+Persistent=true
+Unit=hms-backup.service
+
+[Install]
+WantedBy=timers.target

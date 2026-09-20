@@ -51,7 +51,7 @@ Sohib Hotel memakai rasa “buku operasional resepsionis yang rapi”: informasi
 - **Locale(s) and language policy:** Bahasa Indonesia untuk UI; angka transaksi menggunakan Rupiah dan status memakai istilah operasional hotel.
 - **Usage scene:** desktop meja resepsionis dan ponsel untuk tugas singkat; informasi padat harus tetap mudah dipindai.
 - **Register:** product.
-- **Memorable signature:** label kecil huruf kapital biru memisahkan konteks operasional dari tindakan utama; halaman login memakai foto lobi milik proyek sebagai latar penuh dengan panel autentikasi terpusat.
+- **Memorable signature:** label kecil huruf kapital biru memisahkan konteks operasional dari tindakan utama; halaman login memakai bidang arsitektural navy, biru pucat, dan grid tipis dengan panel autentikasi terpusat.
 - **Restraint:** halaman autentikasi dan keamanan mengutamakan instruksi singkat serta satu tindakan jelas.
 - **Anti-references:** hindari dashboard gelap, dekorasi hotel generik, dan kartu berlebihan yang mengaburkan status kerja.
 - **Token ownership/runtime mapping:** CSS runtime di `static/css/style.css` adalah sumber token; dokumen ini merekam token yang dipakai, bukan generator token.
@@ -66,11 +66,11 @@ Gunakan stack `sans` untuk seluruh UI. Judul memakai bobot tinggi dan letter-spa
 
 ## Layout
 
-Desktop menggunakan sidebar 264px dan ruang konten 42px. Pada layar kecil sidebar menjadi drawer dan konten memakai padding 18px. Login memakai panel tunggal maksimal 448px di tengah foto lobi `static/images/backgorund.png`. Panel putih hangat, blur lokal, dan overlay gelap menjaga keterbacaan; pada ponsel tetap ada margin latar dan document scrolling. Gaya autentikasi dimiliki `static/css/login.css` dengan token brand dari `style.css`. Form keamanan lain tetap satu kolom dengan lebar baca maksimal sekitar 520px agar perubahan password tidak terasa seperti halaman operasional padat.
+Desktop menggunakan sidebar 264px dan ruang konten 42px. Pada layar kecil sidebar menjadi drawer dan konten memakai padding 18px. Login memakai panel tunggal maksimal 448px di tengah latar CSS yang dibentuk dari bidang arsitektural dan grid halus. Pada ponsel tetap ada margin latar dan document scrolling. Gaya autentikasi dimiliki `static/css/login.css` dengan token brand dari `style.css`. Form keamanan lain tetap satu kolom dengan lebar baca maksimal sekitar 520px agar perubahan password tidak terasa seperti halaman operasional padat.
 
 ## Elevation & Depth
 
-Kartu memakai border `line` dan bayangan sangat halus. Login memakai kedalaman dari foto, panel translusen, dan bayangan lembut, tetapi alur keamanan setelah login—seperti penggantian password sementara—tetap tanpa ilustrasi dan memakai garis atas biru sebagai aksen.
+Kartu memakai border `line` dan bayangan sangat halus. Login memakai kedalaman dari lapisan bidang CSS, panel putih, dan bayangan lembut, tetapi alur keamanan setelah login—seperti penggantian password sementara—tetap tanpa ilustrasi dan memakai garis atas biru sebagai aksen.
 
 ## Shapes
 

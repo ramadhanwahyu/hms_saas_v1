@@ -1,50 +1,72 @@
-/* Authentication: warm lobby photography with a quiet, centered reception panel.
+/* Authentication: a centered reception panel within a quiet architectural canvas.
    Brand tokens are inherited from style.css; these surfaces are auth-only. */
 .login-page {
     min-width: 320px;
+    min-height: 100vh;
     margin: 0;
-    background: var(--navy);
+    overflow-x: hidden;
+    background: #e9f0f5;
     color: var(--ink);
 }
-.login-background {
+.login-page::before,
+.login-page::after {
     position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: center;
-}
-.login-page::before {
-    position: fixed;
-    z-index: 1;
     inset: 0;
     content: "";
     pointer-events: none;
-    background: linear-gradient(180deg, rgba(14, 24, 36, .18), rgba(14, 24, 36, .46));
+}
+.login-page::before {
+    background:
+        linear-gradient(rgba(16, 42, 76, .045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(16, 42, 76, .045) 1px, transparent 1px);
+    background-size: 76px 76px;
+    -webkit-mask-image: radial-gradient(circle at center, #000 0, rgba(0, 0, 0, .72) 38%, transparent 78%);
+    mask-image: radial-gradient(circle at center, #000 0, rgba(0, 0, 0, .72) 38%, transparent 78%);
+}
+.login-page::after {
+    z-index: 0;
+    background:
+        linear-gradient(106deg, #d7e5ef 0 20%, transparent 20.1%),
+        linear-gradient(286deg, var(--navy) 0 14%, transparent 14.1%);
 }
 .login-layout {
     position: relative;
-    z-index: 2;
+    z-index: 1;
     display: grid;
     min-height: 100vh;
     min-height: 100svh;
     place-items: center;
     padding: 64px 24px;
 }
+.login-layout::before {
+    position: fixed;
+    z-index: -1;
+    inset: 34px;
+    border: 1px solid rgba(16, 42, 76, .1);
+    content: "";
+    pointer-events: none;
+}
 .login-card {
+    position: relative;
     width: min(100%, 448px);
     padding: 40px;
-    border: 1px solid rgba(255, 255, 255, .78);
-    border-radius: 18px;
-    background: #faf9f6;
-    box-shadow: 0 24px 80px rgba(10, 20, 32, .28), inset 0 1px 0 #fff;
+    overflow: hidden;
+    border: 1px solid rgba(16, 42, 76, .12);
+    border-radius: 16px;
+    background: rgba(255, 255, 255, .98);
+    box-shadow: 0 24px 58px rgba(16, 42, 76, .15), 0 3px 10px rgba(16, 42, 76, .06);
     animation: login-arrive .45s ease-out both;
 }
-@supports (backdrop-filter: blur(20px)) {
-    .login-card {
-        background: rgba(252, 251, 248, .95);
-        backdrop-filter: blur(20px);
-    }
+.login-card::before {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 74px;
+    height: 3px;
+    border-radius: 0 0 3px 3px;
+    background: var(--blue);
+    content: "";
+    transform: translateX(-50%);
 }
 .login-brand {
     display: flex;
@@ -145,7 +167,7 @@
 .login-help {
     margin: 26px 0 0;
     padding-top: 22px;
-    border-top: 1px solid #dfdfdb;
+    border-top: 1px solid var(--line);
     text-align: center;
     color: #606a78;
     font-size: 11px;
@@ -166,19 +188,23 @@
     position: absolute;
     bottom: 22px;
     padding: 0 16px;
-    color: #fff;
+    color: rgba(16, 42, 76, .72);
     font-size: 11px;
     text-align: center;
-    text-shadow: 0 1px 5px rgba(0, 0, 0, .8);
 }
 .login-footer span { padding: 0 8px; }
 @keyframes login-arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (max-width: 480px) {
     .login-layout { padding: 40px 18px 68px; }
     .login-card { padding: 32px 24px; border-radius: 15px; }
+    .login-layout::before { inset: 16px; }
     .login-brand { margin-bottom: 26px; }
     .login-heading h1 { font-size: 23px; }
-    .login-background { object-position: 36% center; }
+    .login-page::after {
+        background:
+            linear-gradient(105deg, #d7e5ef 0 25%, transparent 25.2%),
+            linear-gradient(285deg, var(--navy) 0 10%, transparent 10.2%);
+    }
 }
 @media (prefers-reduced-motion: reduce) {
     .login-card { animation: none; }
